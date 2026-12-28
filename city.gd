@@ -55,7 +55,10 @@ func _ready() -> void:
 		vis(self, Vector3(12, .05, 6), p + Vector3(0, -2.45, -7), "66bb6a")
 	# çimərlik
 	vis(self, Vector3(90, .03, 34), Vector3(0, .02, 82), "e8d38a")
-	vis(self, Vector3(90, .03, 34), Vector3(0, .03, 116), "1e88e5")
+	var water := preload("res://reflection.gd").new()
+	water.main = main
+	water.position = Vector3(0, .06, 116)
+	add_child(water)
 	for i in 7:
 		solid(Vector3(-36 + i * 12, .6, 86 + (i % 2) * 8), Vector3(.8, 1.2, .8), "ff5722")
 	# sənaye: konveyer, preslər, yeşiklər

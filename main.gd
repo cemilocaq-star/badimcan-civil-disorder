@@ -236,6 +236,7 @@ func load_chunk(k: Vector2i) -> void:
 	st.generate_normals()
 	st.generate_tangents()
 	var ground := mesh(st.commit(), ground_mat, Vector3(k.x * CH, 0, k.y * CH), self)
+	ground.layers = 4
 	ground.create_trimesh_collision()
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
