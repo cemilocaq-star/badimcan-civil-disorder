@@ -116,6 +116,10 @@ func _ready() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.fog_enabled = true
 	env.fog_density = .004
+	# SSAO yalnız Forward+ (PC) rendererində işləyir
+	env.ssao_enabled = true
+	env.ssao_radius = 1.2
+	env.ssao_intensity = 2.0
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -149,6 +153,7 @@ func _ready() -> void:
 		var skin: MeshInstance3D = b.get_child(1).find_children("*", "MeshInstance3D", true, false)[0]
 		skin.set_surface_override_material(0, mat(Color(TYPES[t][1]), .2))
 		skin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		skin.get_surface_override_material(0).vertex_color_use_as_albedo = true
 		var hat := CylinderMesh.new()
 		hat.top_radius = TYPES[t][4]
 		hat.bottom_radius = TYPES[t][5]

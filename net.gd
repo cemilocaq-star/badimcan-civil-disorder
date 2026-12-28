@@ -71,6 +71,7 @@ func avatar(id: int) -> CharacterBody3D:
 	a.call("setup")
 	var skin: MeshInstance3D = a.get_child(1).get_child(0).find_children("*", "MeshInstance3D", true, false)[0]
 	skin.set_surface_override_material(0, main.mat(Color.from_hsv(fmod(id * .618, 1.0), .7, .7), .2))
+	skin.get_surface_override_material(0).vertex_color_use_as_albedo = true
 	return a
 
 func _joined(id: int) -> void:
