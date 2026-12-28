@@ -124,6 +124,11 @@ func _ready() -> void:
 	we.environment = env
 	add_child(we)
 	sun.shadow_enabled = true
+	# yumşaq kölgə: PC-də PCSS, hamıda filtrlənmiş kənar
+	sun.light_angular_distance = 1.0
+	sun.shadow_blur = 1.5
+	sun.directional_shadow_max_distance = 120.0
+	sun.directional_shadow_blend_splits = true
 	add_child(sun)
 	cam.far = 600.0
 	add_child(cam)
@@ -152,14 +157,15 @@ func _ready() -> void:
 		var b := make_body(Vector3(randf_range(-22, 22), .5, randf_range(4, 14)))
 		var skin: MeshInstance3D = b.get_child(1).find_children("*", "MeshInstance3D", true, false)[0]
 		skin.set_surface_override_material(0, mat(Color(TYPES[t][1]), .2))
-		skin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if OS.has_feature("mobile"): skin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		skin.get_surface_override_material(0).vertex_color_use_as_albedo = true
 		var hat := CylinderMesh.new()
 		hat.top_radius = TYPES[t][4]
 		hat.bottom_radius = TYPES[t][5]
 		hat.height = TYPES[t][6]
 		hat.radial_segments = 96
-		mesh(hat, mat(Color(TYPES[t][2])), Vector3(.1, 2.3 + TYPES[t][6] / 2.0, 0), b.get_child(1))
+		var cap := mesh(hat, mat(Color(TYPES[t][2])), Vector3(.1, 2.3 + TYPES[t][6] / 2.0, 0), b.get_child(1))
+		if OS.has_feature("mobile"): cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		npcs.append({"body": b, "type": t, "work": b.position, "home": Vector3(randf_range(-22, 22), 0, randf_range(19, 26)), "phase": randf() * TAU})
 	var ui := CanvasLayer.new()
 	add_child(ui)
