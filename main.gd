@@ -89,6 +89,7 @@ func make_body(pos: Vector3) -> CharacterBody3D:
 	var pivot := Node3D.new()
 	b.add_child(pivot)
 	pivot.add_child(EGG.instantiate())
+	preload("res://details.gd").eggplant(pivot.get_child(0))
 	b.position = pos
 	b.floor_snap_length = .6
 	add_child(b)
@@ -254,6 +255,7 @@ func load_chunk(k: Vector2i) -> void:
 	trees.visibility_range_begin = lod
 	ground.add_child(near)
 	chunks[k] = ground
+	preload("res://details.gd").scatter(ground, k, hgt)
 
 func act(a: String) -> void:
 	net.act(a)
