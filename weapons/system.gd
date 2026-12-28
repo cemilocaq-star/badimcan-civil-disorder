@@ -186,6 +186,7 @@ func fx(id: int, w: int, from: Vector3, dir: Vector3, sd: int) -> void:
 		var color := Color.from_hsv(rng.randf(), .8, 1.0) if d.id == "confetti" else Color(d.proj[2])
 		var node: MeshInstance3D = M.part(d.proj[0], d.proj[1], color, .1, 16 if d.id == "confetti" else 48)
 		node.position = from
+		preload("res://details.gd").glow(node.material_override, color, 3.0)
 		main.add_child(node)
 		if d.life > .3: node.look_at(from + dir)
 		node.visible = d.life > .1

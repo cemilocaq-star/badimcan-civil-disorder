@@ -51,6 +51,11 @@ static func tiles(p: Node3D, base: Vector3) -> void:
 
 static func car(c: Node3D) -> void:
 	var dark := mat("263238", .8)
+	var lamp := mat("fff8e1")
+	glow(lamp, Color("fff3c4"), 3.0)
+	glow(mat("d50000", .2), Color("ff1744"), 2.5)
+	for x in [-.75, .75]:
+		add(c, Vector3(.3, .16, .08), Vector3(x, .76, 1.98), lamp)
 	add(c, Vector3(1.7, .6, .08), Vector3(0, 1.38, .95), mat("b3e5fc66", .6), Vector3(-.35, 0, 0))
 	add(c, Vector3(2.0, .08, .35), Vector3(0, 1.42, -1.7), dark)
 	for z in [-1.95, 1.95]:
@@ -146,3 +151,14 @@ static func coat(m) -> void:
 		m.clearcoat_enabled = true
 		m.clearcoat = 1.0
 		m.clearcoat_roughness = .08
+
+# emissive: bloom bu parlaq səthlərdən yaranır
+static func glow(m, color: Color, energy := 2.5) -> void:
+	if m is StandardMaterial3D:
+		m.emission_enabled = true
+		m.emission = color
+		m.emission_energy_multiplier = energy
+
+# pəncərələr gecə yanır
+static func night(day: float) -> void:
+	if mats.has("4fc3f7"): glow(mats["4fc3f7"], Color("ffd27f"), lerpf(2.5, 0.0, day))

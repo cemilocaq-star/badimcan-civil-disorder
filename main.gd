@@ -128,6 +128,10 @@ func _ready() -> void:
 	env.ssao_enabled = true
 	env.ssao_radius = 1.2
 	env.ssao_intensity = 2.0
+	env.glow_enabled = true
+	env.glow_intensity = .7
+	env.glow_bloom = .05
+	env.glow_hdr_threshold = 1.1
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -369,6 +373,7 @@ func _physics_process(dt: float) -> void:
 	sun.rotation = Vector3(-(clock - 6.0) / 24.0 * TAU, .6, 0)
 	sun.light_energy = day * 1.2
 	env.background_energy_multiplier = lerpf(.12, 1.0, day)
+	preload("res://details.gd").night(day)
 	label.text = "Saat %02d:00   Mərkəz: %.1f km" % [int(clock), Vector2(player.position.x, player.position.z).length() / 1000.0]
 	var head := player.position + Vector3.UP * 1.8
 	if first_person:
