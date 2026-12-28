@@ -112,6 +112,10 @@ func _ready() -> void:
 		for part in inst.find_children("*", "MeshInstance3D"):
 			ROUGH.apply_mesh(part.mesh)
 		inst.free()
+	for scene in [EGG, CAR]:
+		var inst = scene.instantiate()
+		preload("res://details.gd").coat(inst.find_children("*", "MeshInstance3D")[0].mesh.surface_get_material(0))
+		inst.free()
 	var sky := Sky.new()
 	sky.sky_material = ProceduralSkyMaterial.new()
 	env.background_mode = Environment.BG_SKY
@@ -164,6 +168,7 @@ func _ready() -> void:
 		skin.set_surface_override_material(0, mat(Color(TYPES[t][1]), .2))
 		if OS.has_feature("mobile"): skin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		skin.get_surface_override_material(0).vertex_color_use_as_albedo = true
+		preload("res://details.gd").coat(skin.get_surface_override_material(0))
 		var hat := CylinderMesh.new()
 		hat.top_radius = TYPES[t][4]
 		hat.bottom_radius = TYPES[t][5]

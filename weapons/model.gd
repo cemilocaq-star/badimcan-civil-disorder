@@ -57,6 +57,7 @@ static func build(w: Dictionary, skin: Array) -> Node3D:
 		for lod in [[96, 0.0, 14.0], [10, 14.0, 90.0]]:
 			var m := part(p[0], Vector3(p[1], p[2], p[3]), Color(skin[1] if painted else p[7]), skin[2] if painted else (.1 if w.troll or p[7] in ["5d4037", "6d4c41"] else .7), lod[0])
 			m.position = Vector3(p[4], p[5], p[6])
+			if p[8]: preload("res://details.gd").coat(m.material_override)
 			m.visibility_range_begin = lod[1]
 			m.visibility_range_end = lod[2]
 			root.add_child(m)

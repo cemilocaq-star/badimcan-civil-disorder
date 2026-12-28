@@ -139,3 +139,10 @@ static func scatter(ground: Node3D, cell: Vector2i, hgt: Callable) -> void:
 	multi(ground, tuft_mesh(), spots, Vector3.ONE, 0.0, null)
 	multi(ground, ball, spots.slice(0, 40), Vector3(.14, .08, .14), .46, mat("ffeb3b"))
 	multi(ground, ball, spots.slice(40, 58), Vector3(.8, .45, .65), .08, mat("8d8f92"))
+
+# clearcoat: boya/qabıq üstündə parlaq lak qatı
+static func coat(m) -> void:
+	if m is StandardMaterial3D:
+		m.clearcoat_enabled = true
+		m.clearcoat = 1.0
+		m.clearcoat_roughness = .08
