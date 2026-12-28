@@ -141,9 +141,11 @@ func _ready() -> void:
 		wall.uv1_triplanar = true
 		wall.uv1_scale = Vector3(.3, .3, .3)
 		mesh(box, wall, Vector3(d[0], d[2] / 2.0, d[1]), self).create_trimesh_collision()
+		preload("res://details.gd").facade(self, Vector3(d[0], 0, d[1]), Vector3(10, d[2], 10))
 	player = make_body(Vector3(0, .5, 9))
 	car = CAR.instantiate()
 	car.name = "Car"
+	preload("res://details.gd").car(car)
 	car.visible = false
 	player.get_child(1).add_child(car)
 	player.set_script(preload("res://player.gd"))

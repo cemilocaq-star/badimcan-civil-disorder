@@ -49,6 +49,8 @@ func _ready() -> void:
 		roof.mesh = prism
 		roof.position = p + Vector3(0, 4, 0)
 		add_child(roof)
+		preload("res://details.gd").tiles(self, p + Vector3(0, 2.5, 0))
+		preload("res://details.gd").facade(self, Vector3(p.x, 0, p.z), Vector3(8, 5, 8))
 		solid(p + Vector3(0, -1, 7), Vector3(4, 3, 4), "90a4ae")
 		vis(self, Vector3(12, .05, 6), p + Vector3(0, -2.45, -7), "66bb6a")
 	# çimərlik
@@ -69,6 +71,7 @@ func _ready() -> void:
 	for p in [Vector3(6, 0, 12), Vector3(-72, 0, 12), Vector3(-72, 0, -12), Vector3(68, 0, 8), Vector3(10, 0, -68)]:
 		var c: Node3D = preload("res://models/car.glb").instantiate()
 		c.position = p
+		preload("res://details.gd").car(c)
 		c.add_to_group("parked")
 		add_child(c)
 	bus = mover(PATH[0] + Vector3(0, 1.7, 0), Vector3(3, 2.6, 7), "43a047", Vector3.ZERO, 60.0)

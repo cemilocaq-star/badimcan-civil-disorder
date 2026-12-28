@@ -1,0 +1,63 @@
+extends RefCounted
+# pəncərə, qapı, kirəmit və maşın detalları
+const HP = preload("res://highpoly.gd")
+static var mats := {}
+
+static func mat(color: String, metal := .1) -> StandardMaterial3D:
+	if not mats.has(color):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(color)
+		m.metallic = metal
+		m.roughness = .3 if metal > .5 else .7
+		if m.albedo_color.a < 1.0: m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		preload("res://roughness.gd").apply(m)
+		mats[color] = m
+	return mats[color]
+
+static func add(p: Node3D, size: Vector3, pos: Vector3, m: Material, rot := Vector3.ZERO) -> void:
+	var n := MeshInstance3D.new()
+	n.mesh = HP.box(size, 6)
+	n.material_override = m
+	n.position = pos
+	n.rotation = rot
+	n.visibility_range_end = 100.0
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.add_child(n)
+
+static func facade(p: Node3D, base: Vector3, size: Vector3) -> void:
+	var trim := mat("eceff1")
+	for face in [1.0, -1.0]:
+		var z: float = base.z + face * (size.z / 2.0 + .05)
+		var y := 1.6
+		while y < size.y - .8:
+			for x in [-.3, 0.0, .3]:
+				if x == 0.0 and y < 2.0: continue
+				var at := Vector3(base.x + x * size.x, y, z)
+				add(p, Vector3(1.5, 1.6, .14), at, trim)
+				add(p, Vector3(1.2, 1.3, .2), at, mat("4fc3f7", .8))
+				add(p, Vector3(.08, 1.3, .24), at, trim)
+				add(p, Vector3(1.7, .14, .36), at + Vector3(0, -.86, 0), trim)
+			y += 2.4
+		add(p, Vector3(1.6, 2.3, .16), Vector3(base.x, 1.15, z), mat("5d4037"))
+		add(p, Vector3(.16, .16, .16), Vector3(base.x + .5, 1.1, z + face * .12), mat("ffc107", 1.0))
+	add(p, Vector3(size.x + .6, .35, size.z + .6), base + Vector3(0, size.y + .1, 0), trim)
+
+static func tiles(p: Node3D, base: Vector3) -> void:
+	var angle := atan2(3.0, 4.5)
+	for side in [-1.0, 1.0]:
+		for k in 7:
+			var t := (k + .5) / 7.0
+			add(p, Vector3(.82, .12, 9.3), base + Vector3(side * 4.5 * (1.0 - t), 3.0 * t + .08, 0), mat("c0392b" if k % 2 else "a93226"), Vector3(0, 0, -side * angle))
+
+static func car(c: Node3D) -> void:
+	var dark := mat("263238", .8)
+	add(c, Vector3(1.7, .6, .08), Vector3(0, 1.38, .95), mat("b3e5fc66", .6), Vector3(-.35, 0, 0))
+	add(c, Vector3(2.0, .08, .35), Vector3(0, 1.42, -1.7), dark)
+	for z in [-1.95, 1.95]:
+		add(c, Vector3(2.3, .2, .2), Vector3(0, .5, z), dark)
+	for k in 3:
+		add(c, Vector3(.9, .05, .08), Vector3(0, .62 + k * .09, 1.93), dark)
+	for x in [-1.0, 1.0]:
+		add(c, Vector3(.35, .22, .14), Vector3(x * 1.35, 1.18, .8), dark)
+		add(c, Vector3(.35, .18, .1), Vector3(x * .75, .76, -1.9), mat("d50000", .2))
+		add(c, Vector3(.08, .34, .08), Vector3(x * .75, 1.24, -1.7), dark)

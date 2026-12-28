@@ -66,6 +66,7 @@ func avatar(id: int) -> CharacterBody3D:
 	a.set_script(preload("res://player.gd"))
 	var car: Node3D = CAR.instantiate()
 	car.name = "Car"
+	preload("res://details.gd").car(car)
 	car.visible = false
 	a.get_child(1).add_child(car)
 	a.call("setup")
