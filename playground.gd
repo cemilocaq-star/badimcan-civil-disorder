@@ -1,8 +1,7 @@
 extends Node3D
 
 func vis(p: Node, size: Vector3, pos: Vector3, color: String) -> void:
-	var mesh := BoxMesh.new()
-	mesh.size = size
+	var mesh: ArrayMesh = preload("res://highpoly.gd").box(size)
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(color)
 	preload("res://roughness.gd").apply(mat)

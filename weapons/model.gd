@@ -23,8 +23,7 @@ static func mat(color: Color, metal: float) -> StandardMaterial3D:
 static func part(shape: String, size: Vector3, color: Color, metal := .1, seg := 48) -> MeshInstance3D:
 	var mesh
 	if shape == "b":
-		mesh = BoxMesh.new()
-		mesh.size = size
+		mesh = preload("res://highpoly.gd").box(size, 8 if seg > 20 else 1)
 	elif shape == "s":
 		mesh = SphereMesh.new()
 		mesh.radius = .5

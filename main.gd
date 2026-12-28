@@ -4,6 +4,7 @@ const EGG = preload("res://models/eggplant.glb")
 const CAR = preload("res://models/car.glb")
 const TREE = preload("res://models/tree.glb")
 const ROUGH = preload("res://roughness.gd")
+const TREE_HI = preload("res://models/tree_hi.glb")
 # ad, bədən rəngi, papaq rəngi, sürət, papağın üst/alt radiusu, hündürlüyü
 const TYPES = [["Satıcı","8e44ad","ff9800",2.0,.25,.55,.3],["İdmançı","2e86c1","ff1744",7.0,.45,.45,.14],
 	["Nənə","c9b8e0","e91e63",1.3,.1,.6,.45],["Polis","1a237e","0b1030",3.5,.55,.45,.35],["Ofisçi","55556a","222222",3.0,.4,.4,.2],
@@ -23,6 +24,7 @@ var sun := DirectionalLight3D.new()
 var env := Environment.new()
 var label := Label.new()
 var tree_mesh: Mesh
+var tree_hi: Mesh
 var ground_mat: StandardMaterial3D
 var stick := Vector2.ZERO
 var origin := Vector2.ZERO
@@ -103,7 +105,8 @@ func _ready() -> void:
 	ground_mat.vertex_color_is_srgb = true
 	ground_mat.uv1_scale = Vector3(48, 48, 1)
 	tree_mesh = TREE.instantiate().find_children("*", "MeshInstance3D")[0].mesh
-	for scene in [EGG, CAR, TREE]:
+	tree_hi = TREE_HI.instantiate().find_children("*", "MeshInstance3D")[0].mesh
+	for scene in [EGG, CAR, TREE, TREE_HI]:
 		var inst = scene.instantiate()
 		for part in inst.find_children("*", "MeshInstance3D"):
 			ROUGH.apply_mesh(part.mesh)
@@ -133,8 +136,7 @@ func _ready() -> void:
 	cam.far = 600.0
 	add_child(cam)
 	for d in [[-30,-30,9,"ff8a65"],[0,-32,14,"64b5f6"],[30,-30,7,"ffd54f"],[-32,0,6,"ba68c8"],[32,2,11,"4db6ac"],[-28,32,5,"e57373"]]:
-		var box := BoxMesh.new()
-		box.size = Vector3(10, d[2], 10)
+		var box: ArrayMesh = preload("res://highpoly.gd").box(Vector3(10, d[2], 10))
 		var wall := rough_mat(Color(d[3]))
 		wall.uv1_triplanar = true
 		wall.uv1_scale = Vector3(.3, .3, .3)
@@ -151,7 +153,7 @@ func _ready() -> void:
 	city = preload("res://city.gd").new()
 	city.main = self
 	add_child(city)
-	get_viewport().mesh_lod_threshold = 4.0
+	get_viewport().mesh_lod_threshold = 4.0 if OS.has_feature("mobile") else 1.0
 	for i in 14:
 		var t := i % TYPES.size()
 		var b := make_body(Vector3(randf_range(-22, 22), .5, randf_range(4, 14)))
@@ -241,6 +243,14 @@ func load_chunk(k: Vector2i) -> void:
 	var trees := MultiMeshInstance3D.new()
 	trees.multimesh = mm
 	ground.add_child(trees)
+	# yaxında yüksək poliqonlu ağac, uzaqda yüngül
+	var lod := 80.0 if OS.has_feature("mobile") else 160.0
+	var near := MultiMeshInstance3D.new()
+	near.multimesh = mm.duplicate()
+	near.multimesh.mesh = tree_hi
+	near.visibility_range_end = lod
+	trees.visibility_range_begin = lod
+	ground.add_child(near)
 	chunks[k] = ground
 
 func act(a: String) -> void:
