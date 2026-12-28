@@ -24,6 +24,10 @@ func _ready() -> void:
 	add_child(viewport)
 	viewport.add_child(mirror)
 	mirror.current = true
+	# güzgü xətti çəkir ki, ACES iki dəfə tətbiq olunmasın
+	mirror.environment = main.env.duplicate()
+	mirror.environment.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	mirror.environment.tonemap_white = 1.0
 	mirror.cull_mask = 0xFFFFF & ~(2 | 4)  # suyun özü və torpaq görünməsin
 	var shader := Shader.new()
 	shader.code = SHADER
@@ -45,3 +49,4 @@ func _process(_dt: float) -> void:
 	mirror.global_transform = Transform3D(basis_m, Vector3(t.origin.x, 2.0 * global_position.y - t.origin.y, t.origin.z))
 	mirror.fov = cam.fov
 	mirror.far = cam.far
+	mirror.environment.background_energy_multiplier = main.env.background_energy_multiplier
