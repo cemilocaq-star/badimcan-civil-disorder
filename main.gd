@@ -3,6 +3,7 @@ const CH := 128.0
 const EGG = preload("res://models/eggplant.glb")
 const CAR = preload("res://models/car.glb")
 const TREE = preload("res://models/tree.glb")
+const ROUGH = preload("res://roughness.gd")
 # ad, bədən rəngi, papaq rəngi, sürət, papağın üst/alt radiusu, hündürlüyü
 const TYPES = [["Satıcı","8e44ad","ff9800",2.0,.25,.55,.3],["İdmançı","2e86c1","ff1744",7.0,.45,.45,.14],
 	["Nənə","c9b8e0","e91e63",1.3,.1,.6,.45],["Polis","1a237e","0b1030",3.5,.55,.45,.35],["Ofisçi","55556a","222222",3.0,.4,.4,.2],
@@ -51,6 +52,8 @@ func mat(color: Color, rough := .8) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = color
 	m.roughness = rough
+	ROUGH.apply(m)
+	m.uv1_triplanar = true
 	return m
 
 func rough_mat(color: Color) -> StandardMaterial3D:
@@ -94,10 +97,17 @@ func _ready() -> void:
 	noise.seed = randi()
 	noise.frequency = .008
 	ground_mat = rough_mat(Color.WHITE)
+	ground_mat.roughness = 1.0
+	ground_mat.uv1_triplanar = false
 	ground_mat.vertex_color_use_as_albedo = true
 	ground_mat.vertex_color_is_srgb = true
 	ground_mat.uv1_scale = Vector3(48, 48, 1)
 	tree_mesh = TREE.instantiate().find_children("*", "MeshInstance3D")[0].mesh
+	for scene in [EGG, CAR, TREE]:
+		var inst = scene.instantiate()
+		for part in inst.find_children("*", "MeshInstance3D"):
+			ROUGH.apply_mesh(part.mesh)
+		inst.free()
 	var sky := Sky.new()
 	sky.sky_material = ProceduralSkyMaterial.new()
 	env.background_mode = Environment.BG_SKY

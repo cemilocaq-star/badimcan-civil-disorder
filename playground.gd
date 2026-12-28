@@ -5,6 +5,7 @@ func vis(p: Node, size: Vector3, pos: Vector3, color: String) -> void:
 	mesh.size = size
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(color)
+	preload("res://roughness.gd").apply(mat)
 	var m := MeshInstance3D.new()
 	m.mesh = mesh
 	m.material_override = mat

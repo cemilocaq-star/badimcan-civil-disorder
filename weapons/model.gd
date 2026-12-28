@@ -13,6 +13,7 @@ static func mat(color: Color, metal: float) -> StandardMaterial3D:
 	m.albedo_color = color
 	m.metallic = metal
 	m.roughness = .25 if metal > .5 else .45
+	preload("res://roughness.gd").apply(m)
 	m.normal_enabled = true
 	m.normal_texture = bumps
 	m.normal_scale = .4
