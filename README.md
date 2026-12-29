@@ -7,6 +7,10 @@ Import `project.godot` in Godot 4.4 or newer and press Play.
 
 Weapon tests (after opening the project once): `godot --headless -s tests/test_weapons.gd`
 
+## Download a build
+GitHub **Actions** builds every push to `main`. Open the latest green **Build** run and download
+`badimcan-android` (APK) or `badimcan-windows` from **Artifacts**. Both are zip files; you must be signed in to GitHub.
+
 ## Contents
 Core movement and ragdoll, LAN multiplayer, city zones with NPCs and vehicles, weapon module in `weapons/`.
 Detailed models: characters with animated limbs and faces, seven NPC outfits, buildings, vehicles,
