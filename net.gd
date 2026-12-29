@@ -1,7 +1,7 @@
 extends Node
 const PORT := 24545
 const ACTS := ["jump", "grab", "slide", "ragdoll", "dance", "use_car"]
-const CAR = preload("res://models/car.glb")
+const A = preload("res://assets.gd")
 var main
 var client := false
 var hosting := false
@@ -64,16 +64,12 @@ func things() -> Array:
 func avatar(id: int) -> CharacterBody3D:
 	var a: CharacterBody3D = main.make_body(Vector3(randf_range(-3, 3), 1, 12))
 	a.set_script(preload("res://player.gd"))
-	var car: Node3D = CAR.instantiate()
+	var car: Node3D = A.car()
 	car.name = "Car"
-	preload("res://details.gd").car(car)
 	car.visible = false
 	a.get_child(1).add_child(car)
 	a.call("setup")
-	var skin: MeshInstance3D = a.get_child(1).get_child(0).find_children("*", "MeshInstance3D", true, false)[0]
-	skin.set_surface_override_material(0, main.mat(Color.from_hsv(fmod(id * .618, 1.0), .7, .7), .2))
-	skin.get_surface_override_material(0).vertex_color_use_as_albedo = true
-	preload("res://details.gd").coat(skin.get_surface_override_material(0))
+	A.recolor(a.get_child(1).get_child(0), Color.from_hsv(fmod(id * .618, 1.0), .75, .6))
 	return a
 
 func _joined(id: int) -> void:

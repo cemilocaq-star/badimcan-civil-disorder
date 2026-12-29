@@ -1,8 +1,8 @@
 extends CharacterBody3D
 var pivot: Node3D
 var model: Node3D
-var brows: Array[MeshInstance3D] = []
-var mouth: MeshInstance3D
+var brows: Array[Node3D] = []
+var mouth: Node3D
 var held: RigidBody3D
 var rag: RigidBody3D
 var rag_time := 0.0
@@ -19,21 +19,8 @@ func setup() -> void:
 	pivot = get_child(1)
 	model = pivot.get_child(0)
 	add_to_group("player")
-	for x in [-.21, .21]:
-		brows.append(face(Vector3(.26, .06, .07), Vector3(x + .07, 1.72, .45)))
-	mouth = face(Vector3(.22, .24, .1), Vector3(.03, 1.2, .74))
-	mouth.visible = false
-
-func face(size: Vector3, pos: Vector3) -> MeshInstance3D:
-	var m := MeshInstance3D.new()
-	m.mesh = SphereMesh.new()
-	m.scale = size
-	m.position = pos
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(.05, .02, .05)
-	m.material_override = mat
-	model.add_child(m)
-	return m
+	brows = [model.get_node("BrowL"), model.get_node("BrowR")]
+	mouth = model.get_node("MouthOpen")
 
 func emotion(e: String) -> void:
 	var tilt := 0.0
@@ -165,13 +152,14 @@ func drive(dir: Vector3, dt: float, driving: bool) -> void:
 	pivot.rotation.x = -1.1 if slide_time > 0.0 else 0.0
 	if is_on_floor() and not was_floor: model.scale = Vector3(1.25, .75, 1.25)
 	was_floor = is_on_floor()
-	model.scale = model.scale.lerp(Vector3.ONE, 10.0 * dt)
+	# behind the wheel the eggplant shrinks into the driver's seat
+	model.scale = model.scale.lerp(Vector3.ONE * (.45 if ride else 1.0), 10.0 * dt)
 	model.rotation.z = sin(t * 13.0) * .13 * dir.length() if is_on_floor() else 0.0
 	if held:
 		held.global_position = global_position + Vector3.UP * 3.2
 	dance_time -= dt
 	model.rotation.y = t * 9.0 if dance_time > 0.0 else 0.0
-	model.position.y = absf(sin(t * 8.0)) * .5 if dance_time > 0.0 else 0.0
+	model.position = Vector3(.38, .22, -.15) if ride else Vector3(0, absf(sin(t * 8.0)) * .5 if dance_time > 0.0 else 0.0, 0)
 	emotion("effort" if held or climbing else "happy")
 
 func release() -> void:
@@ -199,6 +187,8 @@ func use_car() -> void:
 		ride.visible = true
 		ride = null
 		pivot.get_node("Car").visible = false
+		model.position = Vector3.ZERO
+		model.scale = Vector3.ONE
 		return
 	if carrier:
 		carrier.release()

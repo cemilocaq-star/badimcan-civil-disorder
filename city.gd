@@ -13,73 +13,72 @@ func sign_text(text: String, pos: Vector3) -> void:
 	l.font_size = 128
 	l.pixel_size = .015
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.outline_size = 36
+	l.modulate = Color(1.0, .9, .55)
 	add_child(l)
 
-func mover(pos: Vector3, size: Vector3, color: String, axis: Vector3, period: float) -> Node3D:
+func mover(pos: Vector3, size: Vector3, name: String, axis: Vector3, period: float) -> Node3D:
 	var b := body(AnimatableBody3D.new(), pos, size)
-	vis(b, size, Vector3.ZERO, color)
+	dress(b, name)
 	movers.append([b, pos, axis, period])
 	return b
 
-func pad(pos: Vector3, size: Vector3, color: String, group: String) -> Node3D:
-	var b := solid(pos, size, color)
+func pad(pos: Vector3, size: Vector3, name: String, group: String) -> Node3D:
+	var b := solid(pos, size)
+	var model := dress(b, name)
+	if name == "trampoline": model.scale = Vector3(size.x / 5.0, 1, size.z / 5.0)
 	b.add_to_group(group)
 	return b
 
 func _ready() -> void:
-	for s in [["Mağaza", -30, 11, -30], ["Restoran", 0, 16, -32], ["Bank", 30, 9, -30], ["Polis", -32, 8, 0], ["Ofis", 32, 13, 2], ["Kafe", -28, 7, 32],
-			["Əyləncə parkı", 90, 15, 0], ["Yaşayış məhəlləsi", -90, 12, 0], ["Çimərlik", 0, 8, 80], ["Sənaye zonası", 0, 16, -90]]:
+	for s in [["Əyləncə parkı", 90, 15, 0], ["Yaşayış məhəlləsi", -90, 13, 0], ["Çimərlik", 0, 9, 80], ["Sənaye zonası", 0, 26, -96]]:
 		sign_text(s[0], Vector3(s[1], s[2], s[3]))
 	# əyləncə parkı
 	for i in 5:
-		pad(Vector3(74 + i * 7, .3, 20), Vector3(5, .6, 5), "ff4081", "bounce")
-	pad(Vector3(100, 5, -15), Vector3(6, .5, 22), "40c4ff", "chute").rotation.x = .45
-	solid(Vector3(100, 9.6, -28), Vector3(6, .5, 6), "7c4dff")
-	pad(Vector3(94, .3, -28), Vector3(4, .6, 4), "ff4081", "bounce")
-	spinner = mover(Vector3(80, .9, -16), Vector3(14, .8, .6), "ff1744", Vector3.ZERO, 4.0)
+		pad(Vector3(74 + i * 7, .3, 20), Vector3(5, .6, 5), "trampoline", "bounce")
+	pad(Vector3(100, 5, -15), Vector3(6, .5, 22), "chute", "chute").rotation.x = .45
+	solid(Vector3(100, 9.6, -28), Vector3(6, .5, 6), "tower")
+	pad(Vector3(94, .3, -28), Vector3(4, .6, 4), "trampoline", "bounce")
+	spinner = mover(Vector3(80, .9, -16), Vector3(14, .8, .6), "spinner", Vector3.ZERO, 4.0)
 	for i in 3:
-		mover(Vector3(72 + i * 7, 2, -40), Vector3(5, .5, 5), "ffd600", Vector3(0, 0, 6), 6.0 + i * 2)
-	# yaşayış: ev, dam, qaraj
+		mover(Vector3(72 + i * 7, 2, -40), Vector3(5, .5, 5), "mover", Vector3(0, 0, 6), 6.0 + i * 2)
+	# yaşayış: ev və qaraj
 	for i in 6:
 		var p := Vector3(-84 - (i % 2) * 22, 2.5, -30 + (i / 2) * 28)
-		solid(p, Vector3(8, 5, 8), ["ffab91", "90caf9", "fff59d"][i % 3])
-		var roof := MeshInstance3D.new()
-		var prism := PrismMesh.new()
-		prism.size = Vector3(9, 3, 9)
-		roof.mesh = prism
-		roof.position = p + Vector3(0, 4, 0)
-		add_child(roof)
-		preload("res://details.gd").tiles(self, p + Vector3(0, 2.5, 0))
-		preload("res://details.gd").facade(self, Vector3(p.x, 0, p.z), Vector3(8, 5, 8))
-		solid(p + Vector3(0, -1, 7), Vector3(4, 3, 4), "90a4ae")
-		vis(self, Vector3(12, .05, 6), p + Vector3(0, -2.45, -7), "66bb6a")
+		solid(p, Vector3(8, 5, 8))
+		var house := dress(self, "house", Vector3(p.x, 0, p.z))
+		A.tint(house, ["plaster_d8977a"], A.mat("plaster_" + ["d8977a", "97b3c9", "e6d79a"][i % 3]))
+		solid(p + Vector3(0, -1, 7), Vector3(4, 3, 4))
+		dress(self, "garage", Vector3(p.x, 0, p.z + 7))
 	# çimərlik
-	vis(self, Vector3(90, .03, 34), Vector3(0, .02, 82), "e8d38a")
+	preload("res://scenery.gd").slab(self, -45, 45, 65, 99, .025, A.mat("sand_d2bb8c"))
 	var water := preload("res://reflection.gd").new()
 	water.main = main
 	water.position = Vector3(0, .06, 116)
 	add_child(water)
 	for i in 7:
-		solid(Vector3(-36 + i * 12, .6, 86 + (i % 2) * 8), Vector3(.8, 1.2, .8), "ff5722")
+		solid(Vector3(-36 + i * 12, .6, 86 + (i % 2) * 8), Vector3(.8, 1.2, .8), "buoy")
 	# sənaye: konveyer, preslər, yeşiklər
-	var belt := solid(Vector3(0, .4, -84), Vector3(30, .8, 4), "37474f") as StaticBody3D
+	preload("res://scenery.gd").slab(self, -36, 36, -114, -80, .02, A.mat("concrete_a5a29c"))
+	var belt := solid(Vector3(0, .4, -84), Vector3(30, .8, 4), "conveyor") as StaticBody3D
+	dress(belt, "belt")
 	belt.constant_linear_velocity = Vector3(5, 0, 0)
 	for i in 5:
-		vis(loose(Vector3(-12 + i * 5, 2, -84), Vector3.ONE, 2.0), Vector3.ONE, Vector3.ZERO, "b07a3c")
+		loose(Vector3(-12 + i * 5, 2, -84), Vector3.ONE, 2.0, "crate")
 	for i in 3:
-		mover(Vector3(-8 + i * 8, 4, -84), Vector3(3, 1.5, 5), "f9a825", Vector3(0, 2.2, 0), 3.0 + i)
+		mover(Vector3(-8 + i * 8, 4, -84), Vector3(3, 1.5, 5), "press", Vector3(0, 2.2, 0), 3.0 + i)
 	for x in [-25, 25]:
-		solid(Vector3(x, 6, -106), Vector3(20, 12, 14), "8d6e63")
+		solid(Vector3(x, 6, -106), Vector3(20, 12, 14))
+		dress(self, "factory", Vector3(x, 0, -106))
 	# maşınlar
-	for p in [Vector3(6, 0, 12), Vector3(-72, 0, 12), Vector3(-72, 0, -12), Vector3(68, 0, 8), Vector3(10, 0, -68)]:
-		var c: Node3D = preload("res://models/car.glb").instantiate()
-		c.position = p
-		preload("res://details.gd").car(c)
+	var paints := [Color(.55, .012, .012), Color(.02, .1, .45), Color(.75, .5, .02), Color(.8, .8, .82), Color(.015, .25, .12)]
+	var spots := [Vector3(6, 0, 12), Vector3(-72, 0, 12), Vector3(-72, 0, -12), Vector3(72, 0, 8), Vector3(10, 0, -68)]
+	for i in spots.size():
+		var c := A.car(paints[i], true)
+		c.position = spots[i]
 		c.add_to_group("parked")
 		add_child(c)
-	bus = mover(PATH[0] + Vector3(0, 1.7, 0), Vector3(3, 2.6, 7), "43a047", Vector3.ZERO, 60.0)
-	for z in [-2.2, 0.0, 2.2]:
-		vis(bus, Vector3(3.1, .9, 1.5), Vector3(0, .4, z), "b3e5fc")
+	bus = mover(PATH[0] + Vector3(0, 1.7, 0), Vector3(3, 2.6, 7), "bus", Vector3.ZERO, 60.0)
 
 # hərəkət saata bağlıdır, ona görə hamıda eynidir
 func _physics_process(_dt: float) -> void:
@@ -111,6 +110,8 @@ func life(n: Dictionary, goal: Vector3, hour: float) -> Vector3:
 		l.font_size = 64
 		l.pixel_size = .008
 		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		l.outline_size = 16
+		l.visibility_range_end = 24.0
 		b.add_child(l)
 		n.say = l
 		var zones := {1: Vector3(70, 0, 0), 2: Vector3(-72, 0, 8), 4: Vector3(0, 0, -68), 5: Vector3(0, 0, 68)}
@@ -120,7 +121,7 @@ func life(n: Dictionary, goal: Vector3, hour: float) -> Vector3:
 	if hour >= 12.0 and hour < 13.0 and n.type != 3:
 		goal = Vector3(-30 + sin(n.phase) * 4.0, 0, -22)
 	if n.get("riding", false):
-		b.position = bus.position + Vector3(sin(n.phase), 2.0, cos(n.phase) * 2.0)
+		b.position = bus.position + Vector3(sin(n.phase), 1.4, cos(n.phase) * 2.0)
 		b.velocity = Vector3.ZERO
 		if bus.position.distance_to(goal) < 30.0:
 			n.riding = false

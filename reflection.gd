@@ -1,17 +1,5 @@
 extends MeshInstance3D
 # planar əksetmə: güzgülənmiş kamera SubViewport-a çəkir, su shader-i onu göstərir
-const SHADER := """
-shader_type spatial;
-render_mode unshaded;
-uniform sampler2D reflection : source_color, filter_linear;
-uniform vec3 deep : source_color = vec3(0.05, 0.3, 0.5);
-void fragment() {
-	vec3 world = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	vec2 wave = vec2(sin(world.x * 1.7 + TIME * 1.3) + sin(world.z * 2.3 - TIME), cos(world.z * 1.9 + TIME * 1.1)) * 0.004;
-	float fresnel = 0.35 + 0.6 * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-	ALBEDO = mix(deep, texture(reflection, vec2(SCREEN_UV.x, 1.0 - SCREEN_UV.y) + wave).rgb, fresnel);
-}
-"""
 var main
 var viewport := SubViewport.new()
 var mirror := Camera3D.new()
@@ -29,10 +17,7 @@ func _ready() -> void:
 	mirror.environment.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	mirror.environment.tonemap_white = 1.0
 	mirror.cull_mask = 0xFFFFF & ~(2 | 4)  # suyun özü və torpaq görünməsin
-	var shader := Shader.new()
-	shader.code = SHADER
-	var m := ShaderMaterial.new()
-	m.shader = shader
+	var m := preload("res://assets.gd").shader("water", {"ripples": load("res://textures/water_n.jpg")})
 	m.set_shader_parameter("reflection", viewport.get_texture())
 	material_override = m
 
@@ -50,3 +35,4 @@ func _process(_dt: float) -> void:
 	mirror.fov = cam.fov
 	mirror.far = cam.far
 	mirror.environment.background_energy_multiplier = main.env.background_energy_multiplier
+	material_override.set_shader_parameter("day", main.day)

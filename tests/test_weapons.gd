@@ -7,7 +7,7 @@ func _init() -> void:
 	for w in data.WEAPONS:
 		for s in data.SKINS:
 			var n = model.build(w, s)
-			if n.get_child_count() != w.parts.size() * 2: bad += 1
+			if n.find_children("*", "MeshInstance3D", true, false).is_empty(): bad += 1
 			n.free()
 		if not ResourceLoader.exists("res://weapons/sfx/%s.wav" % w.id): bad += 1
 	for path in ["res://main.gd", "res://net.gd", "res://player.gd", "res://weapons/system.gd"]:

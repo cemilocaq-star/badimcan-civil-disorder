@@ -52,7 +52,7 @@ func holder(p) -> Node3D:
 	if h == null:
 		h = Node3D.new()
 		h.name = "Holder"
-		h.position = Vector3(-.95, 1.0, .35)
+		h.position = Vector3(-.95, 1.2, .62)  # in the raised left hand
 		h.set_meta("w", -1)
 		h.set_meta("s", 0)
 		p.pivot.add_child(h)
@@ -184,9 +184,8 @@ func fx(id: int, w: int, from: Vector3, dir: Vector3, sd: int) -> void:
 	for i in d.n:
 		var jitter := Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1))
 		var color := Color.from_hsv(rng.randf(), .8, 1.0) if d.id == "confetti" else Color(d.proj[2])
-		var node: MeshInstance3D = M.part(d.proj[0], d.proj[1], color, .1, 16 if d.id == "confetti" else 48)
+		var node: MeshInstance3D = M.part(d.proj[0], d.proj[1], color, 16 if d.id == "confetti" else 48)
 		node.position = from
-		preload("res://details.gd").glow(node.material_override, color, 3.0)
 		main.add_child(node)
 		if d.life > .3: node.look_at(from + dir)
 		node.visible = d.life > .1

@@ -1,14 +1,16 @@
 extends Node3D
 const CH := 128.0
+const A = preload("res://assets.gd")
+const SCENERY = preload("res://scenery.gd")
+const PUPPET = preload("res://puppet.gd")
 const EGG = preload("res://models/eggplant.glb")
-const CAR = preload("res://models/car.glb")
-const TREE = preload("res://models/tree.glb")
-const ROUGH = preload("res://roughness.gd")
-const TREE_HI = preload("res://models/tree_hi.glb")
-# ad, bədən rəngi, papaq rəngi, sürət, papağın üst/alt radiusu, hündürlüyü
-const TYPES = [["Satıcı","8e44ad","ff9800",2.0,.25,.55,.3],["İdmançı","2e86c1","ff1744",7.0,.45,.45,.14],
-	["Nənə","c9b8e0","e91e63",1.3,.1,.6,.45],["Polis","1a237e","0b1030",3.5,.55,.45,.35],["Ofisçi","55556a","222222",3.0,.4,.4,.2],
-	["Rəqqas","ff4fa3","00e5ff",3.0,0.0,.45,.8],["Fermer","4d6b22","e0b84c",2.2,.3,1.0,.3]]
+# ad, forma rəngi, papaq rəngi, sürət
+const TYPES = [["Satıcı","7b2a8c","ff9800",2.0],["İdmançı","1f6fb5","ff1744",7.0],
+	["Nənə","a08ac0","e91e63",1.3],["Polis","1a237e","121a4a",3.5],["Ofisçi","4a4a66","2a2a30",3.0],
+	["Rəqqas","d92f86","00e5ff",3.0],["Fermer","4d6b22","d9a93e",2.2]]
+# model, x, z, hündürlük, dönüş
+const BLOCKS := [["shop",-30,-30,9,0.0],["restaurant",0,-32,14,0.0],["bank",30,-30,7,0.0],
+	["police",-32,0,6,PI / 2],["office",32,2,11,-PI / 2],["cafe",-28,32,5,PI]]
 var noise := FastNoiseLite.new()
 var chunks := {}
 var npcs := []
@@ -21,11 +23,15 @@ var weapons
 var car: Node3D
 var cam := Camera3D.new()
 var sun := DirectionalLight3D.new()
+var moon := DirectionalLight3D.new()
 var env := Environment.new()
 var label := Label.new()
 var tree_mesh: Mesh
 var tree_hi: Mesh
-var ground_mat: StandardMaterial3D
+var ground_mat: ShaderMaterial
+var sky_mat: ShaderMaterial
+var sky_day := -1.0
+var day := 1.0
 var stick := Vector2.ZERO
 var origin := Vector2.ZERO
 var move_id := -1
@@ -36,34 +42,6 @@ var clock := 9.0
 var time := 0.0
 var driving := false
 var first_person := false
-
-func noise_tex(normal: bool) -> NoiseTexture2D:
-	var t := NoiseTexture2D.new()
-	t.noise = FastNoiseLite.new()
-	t.noise.frequency = .04
-	t.seamless = true
-	t.as_normal_map = normal
-	t.bump_strength = 6.0
-	if not normal:
-		var g := Gradient.new()
-		g.colors = PackedColorArray([Color(.7, .7, .7), Color.WHITE])
-		t.color_ramp = g
-	return t
-
-func mat(color: Color, rough := .8) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = color
-	m.roughness = rough
-	ROUGH.apply(m)
-	m.uv1_triplanar = true
-	return m
-
-func rough_mat(color: Color) -> StandardMaterial3D:
-	var m := mat(color)
-	m.albedo_texture = noise_tex(false)
-	m.normal_enabled = true
-	m.normal_texture = noise_tex(true)
-	return m
 
 func hgt(x: float, z: float) -> float:
 	var mask := clampf((Vector2(x, z).length() - 150.0) / 80.0, 0.0, 1.0)
@@ -88,51 +66,68 @@ func make_body(pos: Vector3) -> CharacterBody3D:
 	b.add_child(c)
 	var pivot := Node3D.new()
 	b.add_child(pivot)
-	pivot.add_child(EGG.instantiate())
-	preload("res://details.gd").eggplant(pivot.get_child(0))
+	var egg := A.model(EGG)
+	egg.set_script(PUPPET)
+	pivot.add_child(egg)
 	b.position = pos
 	b.floor_snap_length = .6
 	add_child(b)
 	return b
 
+func block(d: Array) -> void:
+	var size := Vector3(10, d[3], 10)
+	var body := StaticBody3D.new()
+	var c := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	c.shape = shape
+	c.position.y = size.y / 2.0
+	body.add_child(c)
+	var model := A.model(load("res://models/%s.glb" % d[0]))
+	model.rotation.y = d[4]
+	body.add_child(model)
+	body.position = Vector3(d[1], 0, d[2])
+	add_child(body)
+
+func npc_hat(egg: Node3D, t: int) -> void:
+	var hat := A.model(load("res://models/hat_%d.glb" % t))
+	egg.add_child(hat)
+	var color := Color(TYPES[t][2])
+	A.tint(hat, ["hat"], A.mat("hat_" + color.to_html(false)))
+	A.tint(hat, ["hat_dark"], A.mat("hat_dark_" + color.darkened(.45).to_html(false)))
+
 func _ready() -> void:
 	randomize()
 	noise.seed = randi()
 	noise.frequency = .008
-	ground_mat = rough_mat(Color.WHITE)
-	ground_mat.roughness = 1.0
-	ground_mat.uv1_triplanar = false
-	ground_mat.vertex_color_use_as_albedo = true
-	ground_mat.vertex_color_is_srgb = true
-	ground_mat.uv1_scale = Vector3(48, 48, 1)
-	tree_mesh = TREE.instantiate().find_children("*", "MeshInstance3D")[0].mesh
-	tree_hi = TREE_HI.instantiate().find_children("*", "MeshInstance3D")[0].mesh
-	for scene in [EGG, CAR, TREE, TREE_HI]:
-		var inst = scene.instantiate()
-		for part in inst.find_children("*", "MeshInstance3D"):
-			ROUGH.apply_mesh(part.mesh)
+	ground_mat = A.shader("terrain", {"grass": A.tex("grass.jpg"), "grass_n": A.tex("grass_n.jpg"),
+		"rock": A.tex("rock.jpg"), "rock_n": A.tex("rock_n.jpg"), "macro": A.tex("clouds.jpg")})
+	for pair in [["tree", false], ["tree_hi", true]]:
+		var inst := A.model(load("res://models/%s.glb" % pair[0]))
+		var m: Mesh = inst.find_children("*", "MeshInstance3D", true, false)[0].mesh
+		if pair[1]: tree_hi = m
+		else: tree_mesh = m
 		inst.free()
-	for scene in [EGG, CAR]:
-		var inst = scene.instantiate()
-		preload("res://details.gd").coat(inst.find_children("*", "MeshInstance3D")[0].mesh.surface_get_material(0))
-		inst.free()
+	sky_mat = A.shader("sky", {"clouds": A.tex("clouds.jpg")})
 	var sky := Sky.new()
-	sky.sky_material = ProceduralSkyMaterial.new()
+	sky.sky_material = sky_mat
+	sky.radiance_size = Sky.RADIANCE_SIZE_128
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.0
+	env.tonemap_exposure = .9
 	env.tonemap_white = 6.0
 	env.fog_enabled = true
-	env.fog_density = .004
+	env.fog_density = .0016
+	env.fog_sky_affect = .15
 	# SSAO yalnız Forward+ (PC) rendererində işləyir
 	env.ssao_enabled = true
 	env.ssao_radius = 1.2
 	env.ssao_intensity = 2.0
 	env.glow_enabled = true
 	env.glow_intensity = .7
-	env.glow_bloom = .05
+	env.glow_bloom = .03
 	env.glow_hdr_threshold = 1.1
 	var we := WorldEnvironment.new()
 	we.environment = env
@@ -144,19 +139,20 @@ func _ready() -> void:
 	sun.directional_shadow_max_distance = 120.0
 	sun.directional_shadow_blend_splits = true
 	add_child(sun)
+	moon.light_color = Color(.55, .68, 1.0)
+	moon.light_energy = 0.0
+	moon.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
+	moon.rotation = Vector3(-.9, -.7, 0)
+	add_child(moon)
+	env.ambient_light_color = Color(.16, .22, .42)
 	cam.far = 600.0
 	add_child(cam)
-	for d in [[-30,-30,9,"ff8a65"],[0,-32,14,"64b5f6"],[30,-30,7,"ffd54f"],[-32,0,6,"ba68c8"],[32,2,11,"4db6ac"],[-28,32,5,"e57373"]]:
-		var box: ArrayMesh = preload("res://highpoly.gd").box(Vector3(10, d[2], 10))
-		var wall := rough_mat(Color(d[3]))
-		wall.uv1_triplanar = true
-		wall.uv1_scale = Vector3(.3, .3, .3)
-		mesh(box, wall, Vector3(d[0], d[2] / 2.0, d[1]), self).create_trimesh_collision()
-		preload("res://details.gd").facade(self, Vector3(d[0], 0, d[1]), Vector3(10, d[2], 10))
+	for d in BLOCKS:
+		block(d)
+	add_child(SCENERY.new())
 	player = make_body(Vector3(0, .5, 9))
-	car = CAR.instantiate()
+	car = A.car()
 	car.name = "Car"
-	preload("res://details.gd").car(car)
 	car.visible = false
 	player.get_child(1).add_child(car)
 	player.set_script(preload("res://player.gd"))
@@ -170,23 +166,19 @@ func _ready() -> void:
 	for i in 14:
 		var t := i % TYPES.size()
 		var b := make_body(Vector3(randf_range(-22, 22), .5, randf_range(4, 14)))
-		var skin: MeshInstance3D = b.get_child(1).find_children("*", "MeshInstance3D", true, false)[0]
-		skin.set_surface_override_material(0, mat(Color(TYPES[t][1]), .2))
-		if OS.has_feature("mobile"): skin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		skin.get_surface_override_material(0).vertex_color_use_as_albedo = true
-		preload("res://details.gd").coat(skin.get_surface_override_material(0))
-		var hat := CylinderMesh.new()
-		hat.top_radius = TYPES[t][4]
-		hat.bottom_radius = TYPES[t][5]
-		hat.height = TYPES[t][6]
-		hat.radial_segments = 96
-		var cap := mesh(hat, mat(Color(TYPES[t][2])), Vector3(.1, 2.3 + TYPES[t][6] / 2.0, 0), b.get_child(1))
-		if OS.has_feature("mobile"): cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var egg: Node3D = b.get_child(1).get_child(0)
+		A.recolor(egg, Color(TYPES[t][1]))
+		npc_hat(egg, t)
+		if OS.has_feature("mobile"):
+			for part: MeshInstance3D in egg.find_children("*", "MeshInstance3D", true, false):
+				part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		npcs.append({"body": b, "type": t, "work": b.position, "home": Vector3(randf_range(-22, 22), 0, randf_range(19, 26)), "phase": randf() * TAU})
 	var ui := CanvasLayer.new()
 	add_child(ui)
 	label.position = Vector2(24, 20)
 	label.add_theme_font_size_override("font_size", 30)
+	label.add_theme_constant_override("outline_size", 8)
+	label.add_theme_color_override("font_outline_color", Color(0, 0, 0, .6))
 	ui.add_child(label)
 	var actions := {"Tullan": jump, "Götür": act.bind("grab"), "Sürüş": act.bind("slide"), "Yıxıl": act.bind("ragdoll"), "Rəqs": act.bind("dance"), "Kamera": toggle_camera, "Maşın": toggle_car}
 	var n := 0
@@ -231,7 +223,6 @@ func load_chunk(k: Vector2i) -> void:
 			var x := (float(i) / n - .5) * CH
 			var z := (float(j) / n - .5) * CH
 			var h := hgt(x + k.x * CH, z + k.y * CH)
-			st.set_color(Color("5fae52").lerp(Color.WHITE, clampf((h - 30.0) / 10.0, 0.0, 1.0)))
 			st.set_uv(Vector2(i, j) / float(n))
 			st.add_vertex(Vector3(x, h, z))
 	for j in n:
@@ -244,30 +235,34 @@ func load_chunk(k: Vector2i) -> void:
 	var ground := mesh(st.commit(), ground_mat, Vector3(k.x * CH, 0, k.y * CH), self)
 	ground.layers = 4
 	ground.create_trimesh_collision()
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = tree_mesh
-	mm.instance_count = 16
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(k)
+	var spots: Array[Transform3D] = []
 	for t in 16:
 		var p := Vector2(rng.randf_range(-64, 64), rng.randf_range(-64, 64))
 		var w := p + Vector2(k) * CH
 		var y := hgt(w.x, w.y) if w.length() > 155.0 else -100.0
-		mm.set_instance_transform(t, Transform3D(Basis(), Vector3(p.x, y, p.y)))
-	var trees := MultiMeshInstance3D.new()
-	trees.multimesh = mm
-	ground.add_child(trees)
+		var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(.75, 1.25))
+		spots.append(Transform3D(basis, Vector3(p.x, y, p.y)))
 	# yaxında yüksək poliqonlu ağac, uzaqda yüngül
 	var lod := 80.0 if OS.has_feature("mobile") else 160.0
-	var near := MultiMeshInstance3D.new()
-	near.multimesh = mm.duplicate()
-	near.multimesh.mesh = tree_hi
+	var near := forest(ground, tree_hi, spots)
 	near.visibility_range_end = lod
-	trees.visibility_range_begin = lod
-	ground.add_child(near)
+	forest(ground, tree_mesh, spots).visibility_range_begin = lod
 	chunks[k] = ground
-	preload("res://details.gd").scatter(ground, k, hgt)
+	SCENERY.meadow(ground, k, hgt)
+
+func forest(parent: Node3D, m: Mesh, spots: Array[Transform3D]) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = m
+	mm.instance_count = spots.size()
+	for i in spots.size():
+		mm.set_instance_transform(i, spots[i])
+	var node := MultiMeshInstance3D.new()
+	node.multimesh = mm
+	parent.add_child(node)
+	return node
 
 func act(a: String) -> void:
 	net.act(a)
@@ -371,11 +366,17 @@ func _physics_process(dt: float) -> void:
 		pivot.rotation.x = -1.4 if lying else 0.0
 		pivot.position.y = .7 if lying else 0.0
 	stream()
-	var day := clampf(sin((clock - 6.0) / 24.0 * TAU) + .4, 0.0, 1.0)
+	day = clampf(sin((clock - 6.0) / 24.0 * TAU) + .4, 0.0, 1.0)
 	sun.rotation = Vector3(-(clock - 6.0) / 24.0 * TAU, .6, 0)
-	sun.light_energy = day * 1.2
-	env.background_energy_multiplier = lerpf(.12, 1.0, day)
-	preload("res://details.gd").night(day)
+	sun.light_energy = day * 1.05
+	moon.light_energy = (1.0 - day) * .32
+	env.background_energy_multiplier = lerpf(.5, 1.0, day)
+	env.ambient_light_sky_contribution = lerpf(.3, 1.0, day)
+	env.fog_light_color = Color(.04, .06, .12).lerp(Color(.58, .72, .86), day)
+	if absf(day - sky_day) > .01:
+		sky_day = day
+		sky_mat.set_shader_parameter("day", day)
+	A.night(day)
 	label.text = "Saat %02d:00   Mərkəz: %.1f km" % [int(clock), Vector2(player.position.x, player.position.z).length() / 1000.0]
 	var head := player.position + Vector3.UP * 1.8
 	if first_person:
