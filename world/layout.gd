@@ -33,7 +33,7 @@ const DISTRICTS := {
 }
 
 # where each mode / spawn choice puts players
-const SPAWNS := [Vector3(0, 0.6, 9), Vector3(0, 0.6, 64), Vector3(-178, 0.6, -172), Vector3(105, 0.6, -122)]
+const SPAWNS := [Vector3(0, 0.6, 9), Vector3(0, 0.6, 64), Vector3(-173, 0.6, -189), Vector3(107, 0.6, -113)]
 
 # enterable buildings: interior kind, centre, footprint, facing, upper floors
 const ENTERABLE := [

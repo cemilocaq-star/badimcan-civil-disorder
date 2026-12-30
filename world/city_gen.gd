@@ -542,8 +542,12 @@ func _commit_props() -> void:
 		_prop_nodes.append([node, kind])
 		if kind == "tree_hi":
 			# the same trees with the light mesh, for the distance
-			var far: MultiMesh = mm.duplicate()
+			var far := MultiMesh.new()
+			far.transform_format = MultiMesh.TRANSFORM_3D
 			far.mesh = prop_mesh("tree")
+			far.instance_count = list.size()
+			for i in list.size():
+				far.set_instance_transform(i, list[i])
 			var low := MultiMeshInstance3D.new()
 			low.multimesh = far
 			add_child(low)
