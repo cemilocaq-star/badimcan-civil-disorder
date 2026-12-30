@@ -14,6 +14,40 @@ var friend = null
 var dance_time := 0.0
 var ride: Node3D = null
 var push := Vector3.ZERO
+var authoritative := true   # this machine decides what happens to this body
+var server_rag := false     # client: the host says we are ragdolled / being carried
+var server_carried := false
+var pose := 0               # 0 standing, 1 sitting
+var seat := Vector3.ZERO
+var seat_yaw := 0.0
+
+func ride_index() -> int:
+	return get_tree().get_nodes_in_group("parked").find(ride) if ride else -1
+
+func set_server_state(ragdolled: bool, carried: bool, index: int, new_pose: int) -> void:
+	server_rag = ragdolled
+	server_carried = carried
+	pose = new_pose
+	var cars := get_tree().get_nodes_in_group("parked")
+	var car: Node3D = cars[index] if index >= 0 and index < cars.size() else null
+	if car != ride:
+		if ride: ride.visible = true
+		ride = car
+		if ride: ride.visible = false
+		pivot.get_node("Car").visible = ride != null
+
+func sit(at: Vector3, yaw: float) -> void:
+	if rag or carrier or ride: return
+	release()
+	pose = 1
+	seat = at
+	seat_yaw = yaw
+
+func stand() -> void:
+	if pose == 0: return
+	pose = 0
+	position = seat + Vector3(sin(seat_yaw), 0.3, cos(seat_yaw)) * 0.9
+	velocity = Vector3.ZERO
 
 func setup() -> void:
 	pivot = get_child(1)
@@ -34,7 +68,9 @@ func forward() -> Vector3:
 	return Vector3(sin(pivot.rotation.y), 0, cos(pivot.rotation.y))
 
 func jump() -> void:
-	if carrier:
+	if pose == 1:
+		stand()
+	elif carrier:
 		carrier.release()
 		velocity.y = 9.0
 	elif rag == null and is_on_floor():
@@ -46,7 +82,7 @@ func slide() -> void:
 		slide_time = .8
 
 func grab() -> void:
-	if rag or carrier: return
+	if rag or carrier or pose == 1: return
 	if friend:
 		var f = friend
 		release()
@@ -77,6 +113,7 @@ func grab() -> void:
 
 func ragdoll(push := Vector3(0, 7, 0)) -> void:
 	if rag: return
+	stand()
 	if ride: use_car()
 	if carrier: carrier.release()
 	release()
@@ -108,6 +145,16 @@ func drive(dir: Vector3, dt: float, driving: bool) -> void:
 		pivot.rotation.x = 0.0 if carrier.ride else -1.5
 		emotion("shock")
 		return
+	if pose == 1:
+		if dir.length() > 0.5: stand()
+		else:
+			position = seat
+			velocity = Vector3.ZERO
+			pivot.rotation = Vector3(0, seat_yaw, 0)
+			model.position = Vector3(0, -0.25, 0)
+			model.scale = model.scale.lerp(Vector3.ONE, 10.0 * dt)
+			model.rotation = Vector3.ZERO
+			return
 	if rag:
 		rag_time -= dt
 		global_position = rag.global_position - Vector3.UP * 1.1
@@ -180,7 +227,7 @@ func dance() -> void:
 		dance_time = 3.0
 
 func use_car() -> void:
-	if rag: return
+	if rag or pose == 1: return
 	if ride:
 		ride.global_position = global_position + forward().cross(Vector3.UP) * 3.0
 		ride.rotation.y = pivot.rotation.y

@@ -26,6 +26,7 @@ func loose(pos: Vector3, size: Vector3, weight: float, name: String) -> RigidBod
 	var r: RigidBody3D = body(RigidBody3D.new(), pos, size)
 	r.mass = weight
 	r.add_to_group("grab")
+	r.add_to_group("loose")
 	dress(r, name)
 	return r
 
@@ -42,6 +43,7 @@ func _ready() -> void:
 	var door: RigidBody3D = body(RigidBody3D.new(), Vector3(-8.7, 1.6, -10), Vector3(2.2, 2.8, .2))
 	door.mass = 3.0
 	door.angular_damp = 1.5
+	door.add_to_group("loose")
 	dress(door, "door")
 	var hinge := HingeJoint3D.new()
 	hinge.position = Vector3(-9.8, 1.6, -10)
@@ -58,4 +60,5 @@ func _ready() -> void:
 	dress(ball, "ball")
 	ball.mass = 6.0
 	ball.position = Vector3(6, 2, 2)
+	ball.add_to_group("loose")
 	add_child(ball)

@@ -119,6 +119,12 @@ static func make(name: String) -> Material:
 		"polymer": return std(Color(.04, .04, .045), .6, 0, "", "concrete_n.jpg", 8.0, .35)
 		"steel": return std(Color(.55, .57, .6), .27, 1.0)
 		"lens": return coat(std(Color(.05, .11, .2), .02, .9))
+		# --- light cars (colour of "paint" comes from the instance) ---
+		"carglass": return plain(std(Color(.03, .05, .07), .05, .7))
+		"cardark": return plain(std(Color(.015, .015, .017), .8))
+		"carchrome": return plain(std(Color(.6, .61, .65), .25, 1.0))
+		"cartail": return plain(glow(std(Color(.5, .02, .02), .2), Color(.6, .02, .02), .35))
+		"carhead": return plain(std(Color(.85, .87, .82), .1, .4))
 		# --- moving surfaces ---
 		"belt": return shader("belt")
 		"fountainwater": return glass(Color(.35, .65, .8), .7)
@@ -153,6 +159,11 @@ static func make(name: String) -> Material:
 		"glass": return glass(Color(.55, .72, .82), .3)
 	push_warning("unknown material " + name)
 	return std(tint)
+
+# ignores per-instance colours
+static func plain(m: StandardMaterial3D) -> StandardMaterial3D:
+	m.vertex_color_use_as_albedo = false
+	return m
 
 static func rough(m: StandardMaterial3D, file: String) -> StandardMaterial3D:
 	if ResourceLoader.exists("res://textures/" + file):

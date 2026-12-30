@@ -1,48 +1,19 @@
 extends Node
 const D = preload("res://weapons/data.gd")
 const M = preload("res://weapons/model.gd")
-const SAVE := "user://inventory.json"
 const MEMES := ["BRUH", "OOF!", "STONKS", "DOLMA?!"]
+signal changed(text: String)  # what the local player is holding, for the HUD
+
 var main
-var owned := {}
 var current := -1
 var skin := 0
-var hits := 0
+var hits := {}   # host: peer -> hit count
 var shots := []
 var ready_at := {}
 var view: Node3D
-var info := Label.new()
 
 func _ready() -> void:
-	if FileAccess.file_exists(SAVE):
-		var data = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
-		if data is Dictionary: owned = data
-	var ui := CanvasLayer.new()
-	add_child(ui)
-	info.position = Vector2(24, 140)
-	info.add_theme_font_size_override("font_size", 26)
-	ui.add_child(info)
-	var i := 0
-	for entry in [["Atəş", fire], ["Silah", next_weapon], ["Bax", inspect], ["Skin", next_skin]]:
-		var b := Button.new()
-		b.text = entry[0]
-		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		ui.add_child(b)
-		b.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-		b.offset_left = -170 * (i + 1)
-		b.offset_right = -170 * (i + 1) + 160
-		b.offset_top = 20
-		b.offset_bottom = 110
-		main.buttons[b] = entry[1]
-		i += 1
-
-func _unhandled_key_input(e: InputEvent) -> void:
-	if e.pressed and not e.echo:
-		match e.physical_keycode:
-			KEY_F: fire()
-			KEY_Q: next_weapon()
-			KEY_I: inspect()
-			KEY_K: next_skin()
+	add_to_group("replicated")
 
 func who(id: int):
 	return main.player if id == multiplayer.get_unique_id() else main.net.avatars.get(id)
@@ -110,19 +81,34 @@ func show_weapon(p, w: int, s: int) -> void:
 func select() -> void:
 	if main.net.client: set_weapon.rpc_id(1, current, skin)
 	else: show_weapon(main.player, current, skin)
-	info.text = ""
 	if current >= 0:
-		info.text = "%s | %s (%s)" % [D.WEAPONS[current].name, D.SKINS[skin][0], D.RARITY[D.SKINS[skin][3]][0]]
+		changed.emit("%s | %s (%s)" % [D.WEAPONS[current].name, D.SKINS[skin][0], D.RARITY[D.SKINS[skin][3]][0]])
+	else:
+		changed.emit("")
 
+func owned_weapons() -> Array:
+	var out := []
+	for i in D.WEAPONS.size():
+		if D.WEAPONS[i].id in main.economy.mine.weapons: out.append(i)
+	return out
+
+# cycles through empty hands and everything bought so far
 func next_weapon() -> void:
-	current = current + 1 if current + 1 < D.WEAPONS.size() else -1
+	var list := [-1]
+	list.append_array(owned_weapons())
+	current = list[(list.find(current) + 1) % list.size()]
 	skin = 0
+	select()
+
+func equip(w: int, s: int) -> void:
+	current = w
+	skin = s
 	select()
 
 func next_skin() -> void:
 	if current < 0: return
 	var list: Array = [0]
-	for s in owned.get(D.WEAPONS[current].id, []): list.append(int(s))
+	for s in main.economy.mine.skins.get(D.WEAPONS[current].id, []): list.append(int(s))
 	skin = list[(list.find(skin) + 1) % list.size()]
 	select()
 
@@ -137,14 +123,14 @@ func fire() -> void:
 	if current < 0: return
 	var dir: Vector3 = -main.cam.global_basis.z
 	if not main.first_person:
-		dir = Vector3(-sin(main.yaw), .35 - main.pitch, -cos(main.yaw)).normalized()
+		dir = Vector3(-sin(main.yaw), .3 - main.pitch, -cos(main.yaw)).normalized()
 	if main.net.client: request_fire.rpc_id(1, dir)
 	else: server_fire(main.player, 1, dir)
 
 func server_fire(p, id: int, dir: Vector3) -> void:
 	var w: int = holder(p).get_meta("w")
 	var now := Time.get_ticks_msec()
-	if w < 0 or p.rag or p.carrier or now < ready_at.get(id, 0): return
+	if w < 0 or p.rag or p.carrier or p.pose != 0 or now < ready_at.get(id, 0): return
 	ready_at[id] = now + int(D.WEAPONS[w].cool * 1000)
 	p.pivot.rotation.y = atan2(dir.x, dir.z)
 	var from: Vector3 = p.position + Vector3.UP * 1.5 + dir
@@ -155,7 +141,8 @@ func server_fire(p, id: int, dir: Vector3) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func set_weapon(w: int, s: int) -> void:
 	var id := multiplayer.get_remote_sender_id()
-	if main.net.hosting and main.net.avatars.has(id) and w >= -1 and w < D.WEAPONS.size() and s >= 0 and s < D.SKINS.size():
+	if main.net.hosting and main.net.avatars.has(id) and w >= -1 and w < D.WEAPONS.size() and s >= 0 and s < D.SKINS.size() \
+			and (w < 0 or main.economy.owns(id, D.WEAPONS[w].id, s)):
 		show_weapon(main.net.avatars[id], w, s)
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -176,6 +163,7 @@ func fx(id: int, w: int, from: Vector3, dir: Vector3, sd: int) -> void:
 	audio.stream = load("res://weapons/sfx/%s.wav" % d.id)
 	audio.position = from
 	audio.max_distance = 60.0
+	audio.bus = "SFX" if AudioServer.get_bus_index("SFX") >= 0 else "Master"
 	audio.finished.connect(audio.queue_free)
 	main.add_child(audio)
 	audio.play()
@@ -235,20 +223,30 @@ func impact(c, s: Dictionary) -> void:
 		c.set_meta("stun", 1.5)
 		c.velocity = push
 	else: return
-	if s.owner == 1: scored()
-	elif main.net.avatars.has(s.owner): scored.rpc_id(s.owner)
+	scored(s.owner)
 
-# hər 5 isabətdə nadirliyə görə skin qazanılır
-@rpc("authority", "call_remote", "reliable")
-func scored() -> void:
-	hits += 1
-	if hits % 5 != 0 or current < 0: return
+# every hit pays a little; every fifth one also drops a skin, rarer ones less often
+func scored(peer: int) -> void:
+	if peer != 1 and not main.net.avatars.has(peer): return
+	hits[peer] = hits.get(peer, 0) + 1
+	main.economy.reward(peer, main.economy.HIT_REWARD)
+	var p = main.net.player_node(peer)
+	var w: int = holder(p).get_meta("w") if p else -1
+	if hits[peer] % 5 != 0 or w < 0: return
 	var roll := randi() % 40
 	var won := 1 if roll < 25 else (2 if roll < 37 else 3)
-	var id: String = D.WEAPONS[current].id
-	if not owned.has(id): owned[id] = []
-	if not owned[id].any(func(s): return int(s) == won):
-		owned[id].append(won)
-		var file := FileAccess.open(SAVE, FileAccess.WRITE)
-		if file: file.store_string(JSON.stringify(owned))
-	info.text = "Yeni skin: %s (%s)" % [D.SKINS[won][0], D.RARITY[D.SKINS[won][3]][0]]
+	var id: String = D.WEAPONS[w].id
+	var wallet: Dictionary = main.economy.wallet(peer)
+	if main.economy.owns(peer, id, won): return
+	if not wallet.skins.has(id): wallet.skins[id] = []
+	wallet.skins[id].append(won)
+	main.economy.reward(peer, 0)  # saves and sends the wallet
+	main.net.event("Weapons", "won", [w, won], peer)
+
+func net_event(method: String, args: Array) -> void:
+	if method == "won":
+		changed.emit("Yeni skin: %s (%s)" % [D.SKINS[args[1]][0], D.RARITY[D.SKINS[args[1]][3]][0]])
+
+func net_player_left(peer: int) -> void:
+	hits.erase(peer)
+	ready_at.erase(peer)

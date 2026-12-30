@@ -1,21 +1,17 @@
 extends "res://playground.gd"
+# The original playground quarter: amusement rides, houses, factory yard, drivable cars and the bus.
 const PATH := [Vector3(60, 0, 45), Vector3(-60, 0, 45), Vector3(-60, 0, -45), Vector3(60, 0, -45)]
-const LINES := ["Növbə mənimdir!", "Yox, mənimdir!", "Dolma bahalaşıb!"]
+const TRAFFIC := [
+	# rectangles driven anticlockwise: west, east, north, south, speed
+	[-400.0, -300.0, -390.0, -45.0, 13.0], [-215.0, -125.0, -390.0, -300.0, 11.0], [-60.0, 150.0, -390.0, -300.0, 14.0],
+	[150.0, 230.0, -300.0, -130.0, 12.0], [230.0, 320.0, -215.0, -45.0, 12.0], [320.0, 400.0, -300.0, 45.0, 15.0],
+	[60.0, 150.0, -215.0, -45.0, 11.0], [-300.0, -215.0, -390.0, -300.0, 12.0],
+]
 var main
 var bus: Node3D
 var spinner: Node3D
 var movers := []
-
-func sign_text(text: String, pos: Vector3) -> void:
-	var l := Label3D.new()
-	l.text = text
-	l.position = pos
-	l.font_size = 128
-	l.pixel_size = .015
-	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	l.outline_size = 36
-	l.modulate = Color(1.0, .9, .55)
-	add_child(l)
+var traffic := []  # [body, loop, offset]
 
 func mover(pos: Vector3, size: Vector3, name: String, axis: Vector3, period: float) -> Node3D:
 	var b := body(AnimatableBody3D.new(), pos, size)
@@ -31,9 +27,8 @@ func pad(pos: Vector3, size: Vector3, name: String, group: String) -> Node3D:
 	return b
 
 func _ready() -> void:
-	for s in [["Əyləncə parkı", 90, 15, 0], ["Yaşayış məhəlləsi", -90, 13, 0], ["Çimərlik", 0, 9, 80], ["Sənaye zonası", 0, 26, -96]]:
-		sign_text(s[0], Vector3(s[1], s[2], s[3]))
-	# əyləncə parkı
+	name = "Rides"
+	# amusement park
 	for i in 5:
 		pad(Vector3(74 + i * 7, .3, 20), Vector3(5, .6, 5), "trampoline", "bounce")
 	pad(Vector3(100, 5, -15), Vector3(6, .5, 22), "chute", "chute").rotation.x = .45
@@ -42,7 +37,7 @@ func _ready() -> void:
 	spinner = mover(Vector3(80, .9, -16), Vector3(14, .8, .6), "spinner", Vector3.ZERO, 4.0)
 	for i in 3:
 		mover(Vector3(72 + i * 7, 2, -40), Vector3(5, .5, 5), "mover", Vector3(0, 0, 6), 6.0 + i * 2)
-	# yaşayış: ev və qaraj
+	# houses and garages
 	for i in 6:
 		var p := Vector3(-84 - (i % 2) * 22, 2.5, -30 + (i / 2) * 28)
 		solid(p, Vector3(8, 5, 8))
@@ -50,16 +45,9 @@ func _ready() -> void:
 		A.tint(house, ["plaster_d8977a"], A.mat("plaster_" + ["d8977a", "97b3c9", "e6d79a"][i % 3]))
 		solid(p + Vector3(0, -1, 7), Vector3(4, 3, 4))
 		dress(self, "garage", Vector3(p.x, 0, p.z + 7))
-	# çimərlik
-	preload("res://scenery.gd").slab(self, -45, 45, 65, 99, .025, A.mat("sand_d2bb8c"))
-	var water := preload("res://reflection.gd").new()
-	water.main = main
-	water.position = Vector3(0, .06, 116)
-	add_child(water)
 	for i in 7:
-		solid(Vector3(-36 + i * 12, .6, 86 + (i % 2) * 8), Vector3(.8, 1.2, .8), "buoy")
-	# sənaye: konveyer, preslər, yeşiklər
-	preload("res://scenery.gd").slab(self, -36, 36, -114, -80, .02, A.mat("concrete_a5a29c"))
+		solid(Vector3(-36 + i * 12, -.3, 136 + (i % 2) * 8), Vector3(.8, 1.2, .8), "buoy")
+	# factory yard: conveyor, presses, crates
 	var belt := solid(Vector3(0, .4, -84), Vector3(30, .8, 4), "conveyor") as StaticBody3D
 	dress(belt, "belt")
 	belt.constant_linear_velocity = Vector3(5, 0, 0)
@@ -70,19 +58,77 @@ func _ready() -> void:
 	for x in [-25, 25]:
 		solid(Vector3(x, 6, -106), Vector3(20, 12, 14))
 		dress(self, "factory", Vector3(x, 0, -106))
-	# maşınlar
-	var paints := [Color(.55, .012, .012), Color(.02, .1, .45), Color(.75, .5, .02), Color(.8, .8, .82), Color(.015, .25, .12)]
-	var spots := [Vector3(6, 0, 12), Vector3(-72, 0, 12), Vector3(-72, 0, -12), Vector3(72, 0, 8), Vector3(10, 0, -68)]
+	# cars that can be driven
+	var paints := [Color(.55, .012, .012), Color(.02, .1, .45), Color(.75, .5, .02), Color(.8, .8, .82), Color(.015, .25, .12), Color(.35, .05, .45), Color(.03, .03, .04)]
+	var spots := [Vector3(6, 0, 12), Vector3(-72, 0, 12), Vector3(-72, 0, -12), Vector3(72, 0, 8), Vector3(15, 0, -66),
+		Vector3(-12, 0, 56), Vector3(108, 0, -122), Vector3(-184, 0, -122), Vector3(256, 0, -30), Vector3(52, 0, -178),
+		Vector3(336, 0, -20), Vector3(-330, 0, -52)]
 	for i in spots.size():
-		var c := A.car(paints[i], true)
+		var c := A.car(paints[i % paints.size()], true)
 		c.position = spots[i]
 		c.add_to_group("parked")
 		add_child(c)
 	bus = mover(PATH[0] + Vector3(0, 1.7, 0), Vector3(3, 2.6, 7), "bus", Vector3.ZERO, 60.0)
+	_make_traffic()
 
-# hərəkət saata bağlıdır, ona görə hamıda eynidir
+func _make_traffic() -> void:
+	var mesh: Mesh = main.city.prop_mesh("car_lod")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 404
+	for loop in TRAFFIC:
+		for k in 2:
+			var b := AnimatableBody3D.new()
+			b.sync_to_physics = false
+			var c := CollisionShape3D.new()
+			var s := BoxShape3D.new()
+			s.size = Vector3(2.5, 1.4, 5.0)
+			c.shape = s
+			c.position.y = 0.75
+			b.add_child(c)
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_colors = true
+			mm.mesh = mesh
+			mm.instance_count = 1
+			mm.set_instance_transform(0, Transform3D.IDENTITY)
+			mm.set_instance_color(0, main.city.PAINTS[rng.randi() % main.city.PAINTS.size()])
+			var car := MultiMeshInstance3D.new()
+			car.multimesh = mm
+			car.visibility_range_end = 420.0
+			b.add_child(car)
+			# headlights and tail lights after dark
+			add_child(b)
+			traffic.append([b, loop, k * 0.5 + rng.randf() * 0.2])
+
+# position and heading a given distance along a rectangular loop, keeping to the right lane
+func _on_loop(loop: Array, distance: float) -> Transform3D:
+	var lane := 1.9
+	var w: float = loop[0] + lane
+	var e: float = loop[1] - lane
+	var n: float = loop[2] + lane
+	var s: float = loop[3] - lane
+	var corners := [Vector3(w, 0, s), Vector3(e, 0, s), Vector3(e, 0, n), Vector3(w, 0, n)]
+	var length := 2.0 * (e - w + s - n)
+	var d := fposmod(distance, length)
+	for i in 4:
+		var a: Vector3 = corners[i]
+		var b: Vector3 = corners[(i + 1) % 4]
+		var side := a.distance_to(b)
+		if d <= side:
+			var dir := (b - a) / side
+			# swing the nose round the corner
+			var next: Vector3 = (corners[(i + 2) % 4] - b).normalized()
+			var turn := clampf((d - (side - 5.0)) / 10.0, 0.0, 0.5)
+			var prev: Vector3 = (a - corners[(i + 3) % 4]).normalized()
+			var face := dir.slerp(next, turn)
+			if d < 5.0: face = prev.slerp(dir, 0.5 + d / 10.0)
+			return Transform3D(Basis(Vector3.UP, atan2(face.x, face.z)), a + dir * d)
+		d -= side
+	return Transform3D(Basis(), corners[0])
+
+# movement depends only on world time, so it is the same for everyone
 func _physics_process(_dt: float) -> void:
-	var s: float = main.clock * 10.0
+	var s: float = main.world.time
 	for m in movers:
 		if m[2] != Vector3.ZERO:
 			m[0].position = m[1] + m[2] * sin(s * TAU / m[3])
@@ -92,6 +138,10 @@ func _physics_process(_dt: float) -> void:
 	var d: Vector3 = PATH[(int(t) + 1) % 4] - a
 	bus.position = a + d * fmod(t, 1.0) + Vector3(0, 1.7, 0)
 	bus.rotation.y = atan2(d.x, d.z)
+	for car in traffic:
+		var loop: Array = car[1]
+		var length: float = 2.0 * (loop[1] - loop[0] + loop[3] - loop[2])
+		car[0].transform = _on_loop(loop, s * loop[4] + car[2] * length)
 	if main.net.client: return
 	for p: Node3D in get_tree().get_nodes_in_group("player"):
 		var q := spinner.to_local(p.global_position)
@@ -100,45 +150,9 @@ func _physics_process(_dt: float) -> void:
 		var r := bus.to_local(p.global_position)
 		if absf(r.x) < 2.0 and absf(r.z) < 4.2 and r.y < 0.0 and not p.ride:
 			p.ragdoll(d.normalized() * 16.0 + Vector3.UP * 9.0)
-
-# canlı NPC: nahar alış-verişi, avtobus, mübahisə
-func life(n: Dictionary, goal: Vector3, hour: float) -> Vector3:
-	var b: CharacterBody3D = n.body
-	if not n.has("say"):
-		var l := Label3D.new()
-		l.position.y = 3.5
-		l.font_size = 64
-		l.pixel_size = .008
-		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		l.outline_size = 16
-		l.visibility_range_end = 24.0
-		b.add_child(l)
-		n.say = l
-		var zones := {1: Vector3(70, 0, 0), 2: Vector3(-72, 0, 8), 4: Vector3(0, 0, -68), 5: Vector3(0, 0, 68)}
-		if zones.has(n.type):
-			n.work = zones[n.type] + Vector3(randf_range(-5, 5), 0, randf_range(-5, 5))
-		n.home = Vector3(randf_range(-76, -70), 0, randf_range(-30, 30))
-	if hour >= 12.0 and hour < 13.0 and n.type != 3:
-		goal = Vector3(-30 + sin(n.phase) * 4.0, 0, -22)
-	if n.get("riding", false):
-		b.position = bus.position + Vector3(sin(n.phase), 1.4, cos(n.phase) * 2.0)
-		b.velocity = Vector3.ZERO
-		if bus.position.distance_to(goal) < 30.0:
-			n.riding = false
-			b.position = bus.position + (goal - bus.position).normalized() * 4.0
-		return b.position
-	if goal.distance_to(b.position) > 40.0 and bus.position.distance_to(b.position) < 18.0:
-		n.riding = true
-	var text := ""
-	if (hour >= 22.0 or hour < 6.0) and n.type != 3 and n.type != 5:
-		text = "Zzz"
-	else:
-		for m in main.npcs:
-			if m.body != b and m.body.position.distance_to(b.position) < 2.2:
-				text = LINES[n.type % 3]
-				if fmod(hour * 10.0, 8.0) < 4.0: goal = b.position
-				break
-		if text == "" and main.player.position.distance_to(b.position) < 3.5:
-			text = "Sənədlərin!" if n.type == 3 else "Salam, badımcan!"
-	n.say.text = text
-	return goal
+		for car in traffic:
+			var body_: Node3D = car[0]
+			if absf(body_.position.x - p.position.x) > 6.0 or absf(body_.position.z - p.position.z) > 6.0: continue
+			var c := body_.to_local(p.global_position)
+			if absf(c.x) < 1.9 and c.z > 1.0 and c.z < 3.4 and c.y < 1.2 and c.y > -1.0 and not p.ride and not p.rag:
+				p.ragdoll(body_.global_basis.z * 15.0 + Vector3.UP * 8.0)
