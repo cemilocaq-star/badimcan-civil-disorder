@@ -154,6 +154,29 @@ func toast(text: String) -> void:
 	tw.tween_property(p, "modulate:a", 0.0, 0.6)
 	tw.tween_callback(p.queue_free)
 
+# an invitation from a friend, with a button to accept
+func invite(who: String, accept: Callable) -> void:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", T.box(T.PANEL, 12, 14, T.ACCENT, 2))
+	p.theme = T.get_theme()
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	p.add_child(row)
+	row.add_child(T.label(who + " " + Loc.t("sizi otağa dəvət edir"), 16, T.TEXT, 700))
+	row.add_child(T.button(Loc.t("Qəbul et"), func():
+		p.queue_free()
+		accept.call(), true))
+	row.add_child(T.button(Loc.t("Yox"), p.queue_free))
+	var layer_up := CanvasLayer.new()
+	layer_up.layer = 12
+	add_child(layer_up)
+	layer_up.add_child(p)
+	p.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	p.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	p.offset_top = 70
+	get_tree().create_timer(20.0).timeout.connect(func():
+		if is_instance_valid(layer_up): layer_up.queue_free())
+
 # the surface map painted as a street map, buildings stamped on top
 func _make_map() -> ImageTexture:
 	var src := Surface.build()

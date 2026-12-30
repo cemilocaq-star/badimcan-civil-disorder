@@ -19,6 +19,10 @@ var weapons
 var economy
 var objects
 var hud
+var menu
+var touch
+var _blur: MeshInstance3D
+var _previous := Projection()
 var cam := Camera3D.new()
 var yaw := 0.0
 var pitch := 0.25
@@ -58,7 +62,29 @@ func _ready() -> void:
 	add_child(weapons)
 	objects = _child(preload("res://world/objects.gd"))
 	hud = _child(preload("res://ui/hud.gd"))
+	touch = _child(preload("res://ui/touch.gd"))
+	menu = _child(preload("res://ui/menu.gd"))
+	_make_blur()
+	if touch_controls(): get_tree().root.content_scale_factor = 1.15
 	apply_settings()
+	menu.open("home")
+
+func _make_blur() -> void:
+	_blur = MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	quad.size = Vector2(2, 2)
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/motion_blur.gdshader")
+	mat.render_priority = 100
+	quad.material = mat
+	_blur.mesh = quad
+	_blur.extra_cull_margin = 16384.0
+	_blur.position.z = -1.0
+	_blur.visible = false
+	cam.add_child(_blur)
+
+func notify(text: String) -> void:
+	hud.toast(text)
 
 func _child(script: Script) -> Node:
 	var node: Node = script.new()
@@ -71,6 +97,7 @@ func apply_settings() -> void:
 	_scale = Settings.get_value("render_scale")
 	cam.far = maxf(Settings.get_value("view_distance") * 1.6, 1400.0)
 	first_person = Settings.get_value("first_person")
+	if _blur: _blur.visible = Settings.get_value("motion_blur")
 	_show_body()
 
 # ------------------------------------------------------------------ players
@@ -134,7 +161,7 @@ func collectible_taken(_id: String) -> void:
 # ------------------------------------------------------------------ input
 
 func touch_controls() -> bool:
-	return DisplayServer.is_touchscreen_available()
+	return Settings.get_value("touch_always") or DisplayServer.is_touchscreen_available()
 
 func act(a: String) -> void:
 	net.act(a)
@@ -158,7 +185,10 @@ func interact() -> void:
 
 func set_menu(open: bool) -> void:
 	menu_open = open
-	if open: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if open:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		stick = Vector2.ZERO
+	hud.root.visible = not (menu and menu.is_open)
 
 # one-shot actions, shared by keys, pad and touch buttons
 func perform(action: String) -> void:
@@ -246,7 +276,11 @@ func _process(dt: float) -> void:
 		var pad := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y))
 		if pad.length() > 0.18:
 			look(pad * pad.length() * 3.0 * dt * Settings.get_value("gamepad_sensitivity"))
+	if menu.is_open and menu.at_title: yaw = wrapf(yaw + dt * 0.04, -PI, PI)
 	_camera(dt)
+	if _blur.visible:
+		(_blur.mesh.surface_get_material(0) as ShaderMaterial).set_shader_parameter("previous_view_projection", _previous)
+		_previous = cam.get_camera_projection() * Projection(cam.global_transform.affine_inverse())
 	_dynamic_resolution(dt)
 
 func _camera(dt: float) -> void:

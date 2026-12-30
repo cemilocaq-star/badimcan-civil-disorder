@@ -44,7 +44,7 @@ const OTHER := {
 	"volume_voice": 1.0, "volume_ui": 0.7, "dialogue_density": 1.0,
 	"subtitles": true, "subtitle_size": 1, "subtitle_opacity": 0.55, "subtitle_position": 0,
 	"mouse_sensitivity": 1.0, "touch_sensitivity": 1.0, "gamepad_sensitivity": 1.0, "invert_y": false,
-	"button_scale": 1.0, "button_opacity": 0.6, "touch_layout": {}, "bindings": {},
+	"touch_always": false, "button_scale": 1.0, "button_opacity": 0.6, "touch_layout": {}, "bindings": {},
 	"language": "az", "first_person": false, "relay_url": "", "advanced_network": false,
 }
 static var values := {}
@@ -129,7 +129,30 @@ static func apply(tree: SceneTree) -> void:
 	RenderingServer.environment_set_ssao_quality(clampi(values.ssao, 0, 3), values.ssao < 3, 0.5, 2, 50, 300)
 	RenderingServer.environment_set_ssr_roughness_quality(clampi(values.ssr, 0, 3))
 	RenderingServer.camera_attributes_set_dof_blur_quality(2 if values.preset >= 5 else 1, false)
+	apply_audio()
 	tree.call_group("quality", "apply_quality")
+
+const BUSES := {"Music": "volume_music", "SFX": "volume_effects", "Ambience": "volume_ambience", "Voice": "volume_voice", "UI": "volume_ui"}
+
+static func _bus(name: String) -> int:
+	var i := AudioServer.get_bus_index(name)
+	if i < 0:
+		AudioServer.add_bus()
+		i = AudioServer.bus_count - 1
+		AudioServer.set_bus_name(i, name)
+		AudioServer.set_bus_send(i, "Master")
+	return i
+
+static func apply_audio() -> void:
+	if not loaded: load_file()
+	var levels := {"Master": values.volume_master}
+	for name in BUSES:
+		_bus(name)
+		levels[name] = values[BUSES[name]]
+	for name in levels:
+		var i := AudioServer.get_bus_index(name)
+		AudioServer.set_bus_volume_db(i, linear_to_db(maxf(float(levels[name]), 0.0001)))
+		AudioServer.set_bus_mute(i, float(levels[name]) <= 0.001)
 
 static func set_scale(tree: SceneTree, scale: float) -> void:
 	var view := tree.root
