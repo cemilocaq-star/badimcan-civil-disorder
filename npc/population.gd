@@ -6,6 +6,8 @@ extends Node
 
 var main
 const V = preload("res://characters/veg.gd")
+const Interiors = preload("res://world/interiors.gd")
+const Rides = preload("res://city.gd")
 const Settings = preload("res://core/settings.gd")
 const DATA := "res://npc/dialogue.json"
 const ENV_HZ := 15.0
@@ -30,7 +32,23 @@ const LOOPS := [
 	[-53.7, -208.6, 55.4, -133.8, 7], [-170.0, 53.4, 170.0, 54.6, 10],
 ]
 
+# who goes shopping or eating: [building, how many, what they do there]
+const VISITS := [["market", 3, "browse"], ["clothes", 2, "browse"], ["weapons", 1, "browse"], ["teahouse", 3, "sit"],
+	["seafood", 2, "sit"], ["mall", 4, "browse"], ["mall", 2, "sit"], ["arcade", 2, "browse"], ["bowling", 2, "browse"],
+	["hotel", 1, "sit"], ["police", 1, "browse"]]
+# bus trips: [stop they start at, where they go, what they do there, how many]
+const TRIPS := [[0, "market", "browse", 3], [1, "seafood", "sit", 3]]
+# waiting places on the pavement and the bus door, for the two stops
+const STOP_WAIT := [Vector3(16.0, 0, 39.4), Vector3(-14.0, 0, -39.4)]
+const STOP_DOOR := [Vector3(14.0, 0, 43.4), Vector3(-14.0, 0, -43.4)]
+# people who work behind the counters
+const STAFF := {"weapons": "Mexanik", "market": "Bağban", "clothes": "Rəssam", "seafood": "Aşpaz", "teahouse": "Nənə",
+	"arcade": "Tələbə", "bowling": "İdmançı", "mall": "İşadamı", "police": "Polis", "garage": "Mexanik",
+	"office": "İşadamı", "hotel": "Poçtalyon"}
+enum {WALK, STAND, SIT, RIDE}
+
 var npcs: Array = []
+var errands: Array = []       # people with somewhere to be
 var groups: Array = []
 var lines := {}               # conversation id -> data
 var reactions := {}
@@ -60,6 +78,8 @@ class Npc:
 	var blink := 2.0
 	var cooldown := 0.0       # until the next reaction
 	var seated := false
+	var walking := false
+	var indoors := false
 	var wide := 0.5           # widest body radius
 	var group := -1
 	var loop: Array = []      # walkers only
@@ -126,8 +146,13 @@ func _build() -> void:
 			n.loop = loop
 			n.direction = 1.0 if k % 2 == 0 else -1.0
 			n.phase = float(k) / count
+			n.walking = true
 			index += 1
+	index = _staff(index, rng)
+	index = _visitors(index, rng)
+	_bus_riders(index, rng)
 	_walk(0.0)
+	_run_errands(0.0)
 
 func _person(index: int, rng: RandomNumberGenerator) -> Npc:
 	var n := Npc.new()
@@ -148,6 +173,206 @@ func _width(index: int) -> float:
 	var wide := 0.0
 	for point in V.SPECIES[V.pick(index)[0]][1]: wide = maxf(wide, point[1])
 	return wide
+
+# ------------------------------------------------------------------ work, shopping, the bus
+
+func _staff(index: int, rng: RandomNumberGenerator) -> int:
+	for id in STAFF:
+		for post in Interiors.plan(id).staff:
+			var who := index
+			for k in V.count():
+				if V.pick(index + k)[1] == STAFF[id]:
+					who = index + k
+					break
+			var n := _person(who, rng)
+			n.voice = "abc"[who % 3] + str(who % 2)
+			n.indoors = true
+			n.node.position = post.pos
+			n.yaw = post.yaw
+			n.home_yaw = post.yaw
+			n.node.rotation.y = post.yaw
+			_body(n)
+			index += 1
+	return index
+
+# a character narrow enough for chairs and doorways
+func _slim(index: int, rng: RandomNumberGenerator) -> Npc:
+	while _width(index) > 0.56: index += 1
+	var n := _person(index, rng)
+	n.voice = "abc"[index % 3] + str(index % 2)
+	n.set_meta("index", index)
+	return n
+
+# the way from the pavement to a place inside, then what to do there
+func _inside(route: Route, id: String, what: String, which: int, rng: RandomNumberGenerator) -> void:
+	var plan: Dictionary = Interiors.plan(id)
+	var e: Dictionary = Interiors.entry(id)
+	var places: Array = plan.seats if what == "sit" else plan.browse
+	var place: Dictionary = places[which % places.size()]
+	var xf := Interiors.transform_of(e)
+	var local: Vector3 = xf.affine_inverse() * place.pos
+	# the mall has a fountain and the bowling alley lanes in the middle, so walk beside them
+	var aisle: float = 3.2 * (1.0 if local.x >= 0.0 else -1.0) if e.kind == "mall" else (1.6 if e.kind == "bowling" else 0.0)
+	var target: Vector3 = place.exit if what == "sit" else place.pos
+	var row_z: float = (xf.affine_inverse() * target).z
+	var way := [plan.door_out, plan.door_in]
+	if aisle != 0.0: way.append(xf * Vector3(aisle, 0, e.d / 2.0 - 2.2))
+	way.append(xf * Vector3(aisle, 0, row_z))
+	way.append(target)
+	for p in way: route.walk(p)
+	if what == "sit":
+		route.walk(place.pos)
+		route.wait(rng.randf_range(30.0, 55.0), place.yaw, SIT)
+		route.walk(target)
+	else:
+		route.wait(rng.randf_range(9.0, 18.0), place.yaw)
+	way.reverse()
+	for i in range(1, way.size()): route.walk(way[i])
+
+func _visitors(index: int, rng: RandomNumberGenerator) -> int:
+	var seats := {}      # building -> next free place
+	for visit in VISITS:
+		var id: String = visit[0]
+		var plan: Dictionary = Interiors.plan(id)
+		var front: Vector3 = plan.door_out - plan.door_in
+		var out := front.normalized()
+		var along := out.cross(Vector3.UP)
+		for k in visit[1]:
+			var key: String = id + visit[2]
+			var which: int = seats.get(key, 0)
+			# spread people over the room
+			seats[key] = which + 3 if visit[2] == "sit" else which + 1
+			var side := 1.0 if (which + k) % 2 == 0 else -1.0
+			var pavement: Vector3 = plan.door_out + out * 1.3
+			var start: Vector3 = pavement + along * side * rng.randf_range(7.0, 11.0)
+			var end: Vector3 = pavement - along * side * rng.randf_range(7.0, 11.0)
+			var route := Route.new(start)
+			route.wait(rng.randf_range(2.0, 25.0), rng.randf() * TAU)
+			_inside(route, id, visit[2], which, rng)
+			route.walk(end)
+			route.wait(rng.randf_range(2.0, 15.0), atan2(out.x, out.z))
+			route.walk(start)
+			var n := _slim(index, rng)
+			index = n.get_meta("index") + 1
+			errands.append({"npc": n, "legs": route.legs, "cycle": route.t, "offset": rng.randf() * route.t})
+	return index
+
+func _bus_riders(index: int, rng: RandomNumberGenerator) -> int:
+	var period: float = Rides.BUS_PERIOD
+	# seconds into the timetable when the bus has just stopped at each stop
+	var arrive := [Rides.BUS_STOPS[0] / Rides.BUS_SPEED, Rides.BUS_STOPS[1] / Rides.BUS_SPEED + Rides.BUS_DWELL]
+	for trip in TRIPS:
+		var from: int = trip[0]
+		var to := 1 - from
+		for k in trip[3]:
+			var home: Vector3 = STOP_WAIT[from] + Vector3((9.0 + k * 3.0) * (1.0 if from == 0 else -1.0), 0, 0)
+			var route := Route.new(home)
+			route.wait(3.0 + k * 2.0, 0.0)
+			var waiting: Vector3 = STOP_WAIT[from] + Vector3((k - 1) * 0.9, 0, 0)
+			route.walk(waiting)
+			var seat := Vector3(0.55 if k % 2 == 0 else -0.55, 0.75, 1.6 - k * 1.5)
+			var face_road := atan2(0.0, STOP_DOOR[from].z - STOP_WAIT[from].z)
+			# there, by bus
+			route.until(arrive[from] + 0.3, period, face_road)
+			route.walk(STOP_DOOR[from])
+			route.ride(arrive[to] + 0.3, period, seat)
+			route.at = STOP_DOOR[to]
+			route.walk(STOP_WAIT[to])
+			route.wait(2.5, face_road)   # let the bus leave before crossing
+			var plan: Dictionary = Interiors.plan(trip[1])
+			var out: Vector3 = (plan.door_out - plan.door_in).normalized()
+			var corner := Vector3(STOP_WAIT[to].x, 0, plan.door_out.z + out.z * 1.3)
+			route.walk(corner)
+			route.walk(Vector3(plan.door_out.x, 0, corner.z))
+			_inside(route, trip[1], trip[2], 4 + k, rng)
+			route.walk(Vector3(plan.door_out.x, 0, corner.z))
+			route.walk(corner)
+			route.walk(STOP_WAIT[to])
+			# and home again
+			route.until(arrive[to] + 0.3, period, atan2(0.0, STOP_DOOR[to].z - STOP_WAIT[to].z))
+			route.walk(STOP_DOOR[to])
+			route.ride(arrive[from] + 0.3, period, seat)
+			route.at = STOP_DOOR[from]
+			route.walk(STOP_WAIT[from])
+			route.walk(home)
+			route.until(0.0, period, 0.0)
+			var n := _slim(index, rng)
+			index = n.get_meta("index") + 1
+			# whole timetables apart, so each still meets the bus
+			var laps := roundi(route.t / period)
+			errands.append({"npc": n, "legs": route.legs, "cycle": route.t, "offset": period * floorf(k * laps / float(trip[3]))})
+	return index
+
+# everyone with an errand is where the world time says they are
+func _run_errands(dt: float) -> void:
+	var time: float = main.world.time
+	for errand in errands:
+		var n: Npc = errand.npc
+		var t: float = fposmod(time + errand.offset, errand.cycle)
+		var legs: Array = errand.legs
+		var i: int = errand.get("leg", 0)
+		if i >= legs.size() or t < legs[i][0]: i = 0
+		while i < legs.size() - 1 and t >= legs[i][1]: i += 1
+		errand.leg = i
+		var leg: Array = legs[i]
+		var mode: int = leg[5]
+		n.walking = mode == WALK
+		n.seated = mode == SIT or mode == RIDE
+		var yaw: float = leg[4]
+		if mode == RIDE:
+			var bus: Transform3D = Rides.bus_transform(time)
+			n.node.position = bus * (leg[2] as Vector3)
+			n.yaw = bus.basis.get_euler().y
+		else:
+			var k: float = clampf((t - leg[0]) / maxf(leg[1] - leg[0], 0.001), 0.0, 1.0)
+			n.node.position = (leg[2] as Vector3).lerp(leg[3], k)
+			# turn to somebody who got their attention, otherwise face the way of the errand
+			if mode == STAND and n.turn_to != Vector3.INF and n.turn_to.distance_to(n.node.position) < 4.0:
+				var d := n.turn_to - n.node.position
+				yaw = atan2(d.x, d.z)
+			n.yaw = lerp_angle(n.yaw, yaw, minf(1.0, dt * 9.0) if dt > 0.0 else 1.0)
+		n.node.rotation.y = n.yaw
+
+# is somebody sitting on this chair?
+func sitting_at(at: Vector3) -> bool:
+	for errand in errands:
+		var n: Npc = errand.npc
+		if n.seated and n.node.position.distance_to(at) < 0.8: return true
+	return false
+
+func anyone_near(at: Vector3, radius: float) -> bool:
+	return npcs.any(func(n): return n.node.position.distance_squared_to(at) < radius * radius)
+
+# a walk through the city written down as timed legs: [start, end, from, to, yaw, mode]
+class Route:
+	var legs: Array = []
+	var at := Vector3.ZERO
+	var t := 0.0
+
+	func _init(start: Vector3) -> void:
+		at = start
+
+	func walk(to: Vector3) -> void:
+		var seconds := at.distance_to(to) / WALK_SPEED
+		if seconds < 0.01: return
+		var d := to - at
+		legs.append([t, t + seconds, at, to, atan2(d.x, d.z), WALK])
+		t += seconds
+		at = to
+
+	func wait(seconds: float, yaw: float, mode := STAND) -> void:
+		if seconds <= 0.0: return
+		legs.append([t, t + seconds, at, at, yaw, mode])
+		t += seconds
+
+	# wait for a moment of the repeating bus timetable
+	func until(phase: float, period: float, yaw: float) -> void:
+		wait(ceilf((t - phase) / period) * period + phase - t, yaw)
+
+	func ride(phase: float, period: float, seat: Vector3) -> void:
+		var end := ceilf((t - phase) / period) * period + phase
+		legs.append([t, end, seat, seat, 0.0, RIDE])
+		t = end
 
 # standing people can be bumped into; a CharacterBody does not pull the camera forward
 func _body(n: Npc) -> void:
@@ -186,12 +411,14 @@ func _process(dt: float) -> void:
 		_build()
 	var camera: Vector3 = main.cam.global_position
 	_walk(dt)
+	_run_errands(dt)
 	for g in groups:
 		if not g.play.is_empty(): _play(g, dt)
 	for n: Npc in npcs:
 		var far: float = n.node.position.distance_squared_to(camera)
 		n.node.visible = far < 140.0 * 140.0
 		n.cooldown -= dt
+		if n.group < 0 and n.cooldown <= 0.0: n.turn_to = Vector3.INF
 		if n.said >= 0.0:
 			n.said += dt * n.audio.pitch_scale
 			if n.said > n.length: n.said = -1.0
@@ -250,7 +477,7 @@ func _animate(n: Npc, dt: float) -> void:
 	var t: float = main.world.time + n.seed
 	var arm_l: Node3D = n.parts.ArmL
 	var arm_r: Node3D = n.parts.ArmR
-	var walking := not n.loop.is_empty()
+	var walking := n.walking
 	var swing := sin(t * 7.5) * 0.65 if walking else 0.0
 	var rot_l := Vector3(-swing * 0.8, 0, -sin(t * 1.7) * 0.04)
 	var rot_r := Vector3(swing * 0.8, 0, sin(t * 1.7) * 0.04)
@@ -323,7 +550,7 @@ func _animate(n: Npc, dt: float) -> void:
 	n.parts.LidL.rotation.x = shut
 	n.parts.LidR.rotation.x = shut
 	# talkers turn towards whoever they are listening to
-	if not walking and not n.seated:
+	if n.group >= 0 and not n.seated or n.indoors and n.loop.is_empty():
 		var goal := n.home_yaw
 		if n.turn_to != Vector3.INF:
 			var d := n.turn_to - n.node.position

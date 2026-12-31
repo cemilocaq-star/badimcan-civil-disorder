@@ -224,10 +224,34 @@ func _apply_owner(from: int, what: String, value) -> void:
 				owner_peer = value
 	_send_roster()
 
+# ------------------------------------------------------------------ looks
+
+# the local player picked another character
+func change_look() -> void:
+	var me: Dictionary = Profile.get_data()
+	main.dress_player(main.player, me)
+	if client:
+		if status == "connected": look_request.rpc_id(1, int(me.character), me.character_colors)
+	else:
+		_set_look(1, int(me.character), me.character_colors)
+
+@rpc("any_peer", "call_remote", "reliable")
+func look_request(character: int, colors: Dictionary) -> void:
+	var id := multiplayer.get_remote_sender_id()
+	if hosting and colors.size() <= 4 and _allowed(id): _set_look(id, character, colors)
+
+func _set_look(id: int, character: int, colors: Dictionary) -> void:
+	if not players.has(id): return
+	players[id].character = maxi(character, 0)
+	players[id].colors = {"skin": str(colors.get("skin", "")).substr(0, 8)}
+	if avatars.has(id): main.dress_player(avatars[id], players[id])
+	_send_roster()
+
 # ------------------------------------------------------------------ leaving, reconnecting
 
 func leave(silent := false) -> void:
 	var was := in_session() or status != ""
+	if not client: get_tree().call_group("match", "stop_match")
 	lan.announce(false)
 	relay.leave_room()
 	if multiplayer.multiplayer_peer and not multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
@@ -349,6 +373,7 @@ func accepted(full: Dictionary, at: Vector3, host_time: float) -> void:
 	_offset = host_time - _clock
 	_have_offset = true
 	main.set_client(true)
+	get_tree().call_group("match", "net_apply_full", [0, 0.0, {}, [], []])
 	main.player.position = at
 	main.player.velocity = Vector3.ZERO
 	for node in get_tree().get_nodes_in_group("replicated"):
@@ -379,6 +404,7 @@ func roster(list: Dictionary, info: Dictionary, admin: int) -> void:
 		if not players.has(id): _remove_avatar(id)
 	for id in players:
 		if id != my_id() and not avatars.has(id): _add_avatar(id)
+		elif avatars.has(id): main.dress_player(avatars[id], players[id])
 	changed.emit()
 
 func _add_avatar(id: int) -> CharacterBody3D:

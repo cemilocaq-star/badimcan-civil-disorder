@@ -1,6 +1,13 @@
 extends "res://playground.gd"
 # The original playground quarter: amusement rides, houses, factory yard, drivable cars and the bus.
 const PATH := [Vector3(60, 0, 45), Vector3(-60, 0, 45), Vector3(-60, 0, -45), Vector3(60, 0, -45)]
+# the bus timetable: drive, wait at a stop, drive on. Everything follows from world time,
+# so every player and every passenger agrees about where the bus is.
+const BUS_SPEED := 8.0
+const BUS_DWELL := 6.0
+const BUS_LENGTH := 420.0                  # once round PATH
+const BUS_STOPS := [46.0, 256.0]           # metres along PATH: by (14, 45) and (-14, -45)
+const BUS_PERIOD := 64.5                   # BUS_LENGTH / BUS_SPEED + 2 * BUS_DWELL
 const TRAFFIC := [
 	# rectangles driven anticlockwise: west, east, north, south, speed
 	[-400.0, -300.0, -390.0, -45.0, 13.0], [-215.0, -125.0, -390.0, -300.0, 11.0], [-60.0, 150.0, -390.0, -300.0, 14.0],
@@ -126,6 +133,32 @@ func _on_loop(loop: Array, distance: float) -> Transform3D:
 		d -= side
 	return Transform3D(Basis(), corners[0])
 
+# [metres along PATH, index of the stop it is waiting at or -1]
+static func bus_state(time: float) -> Array:
+	var t := fposmod(time, BUS_PERIOD)
+	var at := 0.0
+	for i in BUS_STOPS.size():
+		var drive: float = (BUS_STOPS[i] - at) / BUS_SPEED
+		if t < drive: return [at + t * BUS_SPEED, -1]
+		t -= drive
+		at = BUS_STOPS[i]
+		if t < BUS_DWELL: return [at, i]
+		t -= BUS_DWELL
+	return [at + t * BUS_SPEED, -1]
+
+# where the bus is: origin at street level, +Z forwards
+static func bus_transform(time: float) -> Transform3D:
+	var d: float = bus_state(time)[0]
+	for i in 4:
+		var a: Vector3 = PATH[i]
+		var b: Vector3 = PATH[(i + 1) % 4]
+		var side := a.distance_to(b)
+		if d <= side:
+			var dir := (b - a) / side
+			return Transform3D(Basis(Vector3.UP, atan2(dir.x, dir.z)), a + dir * d)
+		d -= side
+	return Transform3D(Basis(Vector3.UP, -PI / 2), PATH[0])
+
 # movement depends only on world time, so it is the same for everyone
 func _physics_process(_dt: float) -> void:
 	var s: float = main.world.time
@@ -133,11 +166,10 @@ func _physics_process(_dt: float) -> void:
 		if m[2] != Vector3.ZERO:
 			m[0].position = m[1] + m[2] * sin(s * TAU / m[3])
 	spinner.rotation.y = s * TAU / 4.0
-	var t := fmod(s, 60.0) / 15.0
-	var a: Vector3 = PATH[int(t) % 4]
-	var d: Vector3 = PATH[(int(t) + 1) % 4] - a
-	bus.position = a + d * fmod(t, 1.0) + Vector3(0, 1.7, 0)
-	bus.rotation.y = atan2(d.x, d.z)
+	var ride := bus_transform(s)
+	bus.position = ride.origin + Vector3(0, 1.7, 0)
+	bus.basis = ride.basis
+	var moving: bool = bus_state(s)[1] < 0
 	for car in traffic:
 		var loop: Array = car[1]
 		var length: float = 2.0 * (loop[1] - loop[0] + loop[3] - loop[2])
@@ -148,8 +180,8 @@ func _physics_process(_dt: float) -> void:
 		if absf(q.x) < 7.0 and absf(q.z) < 1.0 and q.y < .4 and q.y > -1.5:
 			p.ragdoll(spinner.global_basis.z * signf(q.z) * 14.0 + Vector3.UP * 8.0)
 		var r := bus.to_local(p.global_position)
-		if absf(r.x) < 2.0 and absf(r.z) < 4.2 and r.y < 0.0 and not p.ride:
-			p.ragdoll(d.normalized() * 16.0 + Vector3.UP * 9.0)
+		if moving and absf(r.x) < 2.0 and absf(r.z) < 4.2 and r.y < 0.0 and not p.ride:
+			p.ragdoll(ride.basis.z * 16.0 + Vector3.UP * 9.0)
 		for car in traffic:
 			var body_: Node3D = car[0]
 			if absf(body_.position.x - p.position.x) > 6.0 or absf(body_.position.z - p.position.z) > 6.0: continue

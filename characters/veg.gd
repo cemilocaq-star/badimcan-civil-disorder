@@ -457,6 +457,33 @@ static func _build(species: String, job_name: String) -> Dictionary:
 	parts["Gloss"] = [gloss.mesh(material(true)), Vector3.ZERO]
 	return parts
 
+# the character with this species and job
+static func index_of(species: int, job: int) -> int:
+	for n in count():
+		var p := pick(n)
+		if p[0] == SPECIES.keys()[posmod(species, SPECIES.size())] and p[1] == JOBS.keys()[posmod(job, JOBS.size())]:
+			return n
+	return 0
+
+# the same character laid out like the eggplant (parts are direct children), so a player
+# can wear it and puppet.gd can move it
+static func avatar(index: int, size := 1.15) -> Node3D:
+	var source := build(index)
+	var root := Node3D.new()
+	root.name = "Veg"
+	var lift := source.get_node("Lift")
+	for part: Node3D in lift.get_children():
+		lift.remove_child(part)
+		part.position = (part.position + Vector3(0, 0.415, 0)) * size
+		part.scale = Vector3.ONE * size
+		root.add_child(part)
+	for brow in ["BrowL", "BrowR"]:
+		var node := Node3D.new()
+		node.name = brow
+		root.add_child(node)
+	source.free()
+	return root
+
 # A ready character standing on y = 0. Facing +Z.
 static func build(index: int) -> Node3D:
 	var p := pick(index)

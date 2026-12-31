@@ -5,6 +5,9 @@ const Settings = preload("res://core/settings.gd")
 const Profile = preload("res://core/profile.gd")
 const Controls = preload("res://core/controls.gd")
 const Loc = preload("res://core/loc.gd")
+const D = preload("res://weapons/data.gd")
+const Veg = preload("res://characters/veg.gd")
+const SKIN_COLORS := ["", "7b2ff7", "d8341f", "2f9e3a", "ee7b16", "1c9ed6", "e63b7a", "f4dc2a"]
 
 var main
 var is_open := false
@@ -26,6 +29,8 @@ var _refresh := 0.0
 var _join_password := ""
 var _draft := {"name": "", "max": 8, "private": false, "password": "", "mode": 0, "district": 0, "lan": false}
 var _quick := 0.0             # waiting for the room list to quick-join
+var _shop_note := ""
+var _spin: Node3D             # the character preview turns
 
 const LABELS := {
 	"texture_quality": ["Tekstura keyfiyyəti", ["Aşağı", "Orta", "Yüksək", "Ultra"]],
@@ -112,6 +117,11 @@ func _ready() -> void:
 	main.net.relay.rooms.connect(_got_rooms)
 	main.net.relay.presence.connect(_got_presence)
 	main.net.relay.invited.connect(_got_invite)
+	main.economy.message.connect(func(text):
+		_shop_note = text
+		if is_open and page == "shop": show_page("shop"))
+	main.economy.wallet_changed.connect(func():
+		if is_open and page == "shop": show_page.call_deferred("shop"))
 
 func open(which := "home") -> void:
 	is_open = true
@@ -133,7 +143,9 @@ func toggle() -> void:
 	else: open("lobby" if main.net.in_session() else "home")
 
 func show_page(which: String) -> void:
+	if which != page: _shop_note = ""
 	page = which
+	_spin = null
 	_listening = []
 	_room_list = null
 	_friend_list = null
@@ -152,6 +164,9 @@ func show_page(which: String) -> void:
 		"friends": _page_friends()
 		"lobby": _page_lobby()
 		"settings": _page_settings()
+		"shop": _page_shop()
+		"character": _page_character()
+		"modes": _page_modes()
 
 # ------------------------------------------------------------------ navigation
 
@@ -172,6 +187,7 @@ func _build_side() -> void:
 		items.append(["Otaq yarat", show_page.bind("create"), false])
 		items.append(["Otağa qoşul", show_page.bind("join"), false])
 		items.append(["Server siyahısı", show_page.bind("browser"), false])
+		items.append(["Oyun rejimləri", show_page.bind("modes"), false])
 	items.append(["Dostlar", show_page.bind("friends"), false])
 	if main.has_method("open_characters"):
 		items.append(["Personaj", main.open_characters, false])
@@ -543,6 +559,126 @@ func _net_changed() -> void:
 	if is_open and page == "lobby": show_page("lobby")
 	elif is_open and page in ["create", "join", "browser", "play"] and main.net.status == "connected": show_page("lobby")
 
+# ------------------------------------------------------------------ weapon shop
+
+func _page_shop() -> void:
+	var wallet: Dictionary = main.economy.mine
+	_head("Silah dükanı", "Silah və görünüşləri burada alın. Pulu oyunlardan, hədəfləri vurmaqdan və gizli dolmalardan qazanın.")
+	body.add_child(T.label("%d ₼" % int(wallet.money), 30, T.ACCENT, 900))
+	if _shop_note != "": _note(_shop_note)
+	for i in D.WEAPONS.size():
+		var w: Dictionary = D.WEAPONS[i]
+		var owned: bool = w.id in wallet.weapons
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		var label := T.label(Loc.t(w.name), 18, T.TEXT, 800)
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(label)
+		if owned:
+			row.add_child(T.button(Loc.t("Götür"), _take.bind(i, 0), true))
+		else:
+			row.add_child(T.button("%s %d ₼" % [Loc.t("Al"), main.economy.PRICES[w.id]], _buy.bind(w.id, 0)))
+		body.add_child(row)
+		if not owned: continue
+		var skins := HFlowContainer.new()
+		skins.add_theme_constant_override("h_separation", 6)
+		var have: Array = wallet.skins.get(w.id, [])
+		for s in range(1, D.SKINS.size()):
+			if have.any(func(x): return int(x) == s):
+				skins.add_child(T.button("✓ " + Loc.t(D.SKINS[s][0]), _take.bind(i, s)))
+			else:
+				skins.add_child(T.button("%s %d ₼" % [Loc.t(D.SKINS[s][0]), main.economy.SKIN_PRICES[s]], _buy.bind(w.id, s)))
+		body.add_child(skins)
+
+func _buy(id: String, skin: int) -> void:
+	main.net.request("Economy", "buy", [id, skin])
+
+func _take(weapon: int, skin: int) -> void:
+	main.weapons.equip(weapon, skin)
+	close()
+
+# ------------------------------------------------------------------ character select
+
+func _page_character() -> void:
+	var me: Dictionary = Profile.get_data()
+	var index := clampi(int(me.character), 0, Veg.count())
+	_head("Personaj", "Seçiminiz saxlanır və otaqdakı hər kəs sizi belə görür.")
+	body.add_child(_preview(index, me.character_colors))
+	var title: String = Loc.t("Klassik badımcan") if index == 0 else "%s  •  %s" % [Loc.t(Veg.pick(index - 1)[0]), Loc.t(Veg.pick(index - 1)[1])]
+	body.add_child(T.label(title, 24, T.ACCENT, 900))
+	if index == 0:
+		var colors := HFlowContainer.new()
+		colors.add_theme_constant_override("h_separation", 6)
+		for hex in SKIN_COLORS:
+			var b := T.button("●" if hex != "" else Loc.t("Adi"), _wear.bind(0, hex))
+			if hex != "": b.add_theme_color_override("font_color", Color(hex).lightened(0.2))
+			colors.add_child(b)
+		body.add_child(colors)
+		_actions([["Tərəvəzlərdən seç", _wear.bind(1, ""), true]])
+	else:
+		var p := Veg.pick(index - 1)
+		var species: int = Veg.SPECIES.keys().find(p[0])
+		var job: int = Veg.JOBS.keys().find(p[1])
+		_sub("Tərəvəz")
+		_actions([["<", func(): _wear(Veg.index_of(species - 1, job) + 1, "")], [">", func(): _wear(Veg.index_of(species + 1, job) + 1, "")]])
+		_sub("Peşə")
+		_actions([["<", func(): _wear(Veg.index_of(species, job - 1) + 1, "")], [">", func(): _wear(Veg.index_of(species, job + 1) + 1, "")]])
+		_actions([["Klassik badımcan", _wear.bind(0, "")]])
+
+func _wear(index: int, skin: String) -> void:
+	var me: Dictionary = Profile.get_data()
+	me.character = index
+	me.character_colors = {"skin": skin} if skin != "" else {}
+	Profile.save()
+	main.net.change_look()
+	var keep := scroll.scroll_vertical
+	show_page("character")
+	scroll.set_deferred("scroll_vertical", keep)
+
+# a small window with the chosen character turning round
+func _preview(index: int, colors: Dictionary) -> Control:
+	var box := SubViewportContainer.new()
+	box.stretch = true
+	box.custom_minimum_size = Vector2(0, 260)
+	var view := SubViewport.new()
+	view.own_world_3d = true
+	view.transparent_bg = true
+	view.msaa_3d = Viewport.MSAA_2X
+	box.add_child(view)
+	var camera := Camera3D.new()
+	camera.fov = 36.0
+	camera.position = Vector3(0, 1.25, 4.6)
+	view.add_child(camera)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-35, 30, 0)
+	sun.light_energy = 1.3
+	view.add_child(sun)
+	var env := Environment.new()
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.7, 0.66, 0.8)
+	var holder := WorldEnvironment.new()
+	holder.environment = env
+	view.add_child(holder)
+	_spin = Node3D.new()
+	view.add_child(_spin)
+	var model: Node3D = main.character_model(index, colors)
+	if model.has_node("MouthOpen"): model.get_node("MouthOpen").visible = false
+	_spin.add_child(model)
+	return box
+
+# ------------------------------------------------------------------ game modes
+
+func _page_modes() -> void:
+	_head("Oyun rejimləri", "Tək oynayarkən də başlaya bilərsiniz. Otaqda rejimi otaq sahibi seçir.")
+	var about := ["Şəhəri sərbəst gəzin.", "3 dəqiqə ərzində ən çox dolmanı toplayın.", "3 dəqiqə ərzində hədəfləri yıxıb xal qazanın: oyunçu 3, sakin 1."]
+	for i in main.net.MODES.size():
+		_sub(main.net.MODES[i])
+		_note(about[i])
+		_actions([["Oyunu başlat", func():
+			main.net.set_mode(i)
+			main.net.start_match()
+			close(), i > 0]])
+
 # ------------------------------------------------------------------ settings
 
 func _page_settings() -> void:
@@ -728,6 +864,7 @@ func _notification(what: int) -> void:
 		toggle()
 
 func _process(dt: float) -> void:
+	if is_instance_valid(_spin): _spin.rotation.y += dt * 0.8
 	if _quick > 0.0:
 		_quick -= dt
 		if _quick <= 0.0: _finish_quick()

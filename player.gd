@@ -20,6 +20,8 @@ var server_carried := false
 var pose := 0               # 0 standing, 1 sitting
 var seat := Vector3.ZERO
 var seat_yaw := 0.0
+var seat_exit := Vector3.ZERO
+var boost_time := 0.0       # after a snack
 
 func ride_index() -> int:
 	return get_tree().get_nodes_in_group("parked").find(ride) if ride else -1
@@ -36,17 +38,19 @@ func set_server_state(ragdolled: bool, carried: bool, index: int, new_pose: int)
 		if ride: ride.visible = false
 		pivot.get_node("Car").visible = ride != null
 
-func sit(at: Vector3, yaw: float) -> void:
+func sit(at: Vector3, yaw: float, exit := Vector3.INF) -> void:
 	if rag or carrier or ride: return
 	release()
+	if held: grab()
 	pose = 1
 	seat = at
 	seat_yaw = yaw
+	seat_exit = exit if exit != Vector3.INF else at + Vector3(sin(yaw), 0, cos(yaw)) * 0.9
 
 func stand() -> void:
 	if pose == 0: return
 	pose = 0
-	position = seat + Vector3(sin(seat_yaw), 0.3, cos(seat_yaw)) * 0.9
+	position = seat_exit + Vector3(0, 0.1, 0)
 	velocity = Vector3.ZERO
 
 func setup() -> void:
@@ -169,6 +173,8 @@ func drive(dir: Vector3, dt: float, driving: bool) -> void:
 			emotion("happy")
 		return
 	var speed := 45.0 if ride else (9.0 if dir.length() > .9 else 5.0)
+	boost_time = maxf(boost_time - dt, 0.0)
+	if boost_time > 0.0 and not ride: speed *= 1.35
 	pivot.get_node("Car").visible = ride != null
 	var move := dir * speed
 	slide_time -= dt

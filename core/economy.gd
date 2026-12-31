@@ -15,6 +15,8 @@ const PRICES := {"pistol": 0, "banana": 0, "slipper": 150, "plunger": 200, "fish
 const SKIN_PRICES := [0, 150, 400, 900]   # by skin index
 const HIT_REWARD := 5
 const COLLECT_REWARD := 60
+const BOOST_SECONDS := 25.0
+const Interiors = preload("res://world/interiors.gd")
 const GAME_REWARD_MAX := 40
 const GAME_COOLDOWN := 30.0
 
@@ -112,6 +114,20 @@ func purchase(peer: int, weapon: String, skin: int) -> String:
 	_commit(peer, w)
 	return ""
 
+# host only: food and drink make you quicker for a while
+func order(peer: int, place: String) -> String:
+	if not Interiors.SNACKS.has(place): return "Belə əşya yoxdur"
+	if not main.can_order(peer, place): return "Piştaxtaya yaxınlaşın"
+	var body = main.net.player_node(peer)
+	if body.boost_time > BOOST_SECONDS - 3.0: return "Bir az gözləyin"
+	var w := wallet(peer)
+	var price: int = Interiors.SNACKS[place][0]
+	if int(w.money) < price: return "Pul çatmır"
+	w.money = int(w.money) - price
+	body.boost_time = BOOST_SECONDS
+	_commit(peer, w)
+	return ""
+
 func reward(peer: int, amount: int) -> void:
 	if main.net.client: return
 	var w := wallet(peer)
@@ -131,20 +147,34 @@ func net_request(peer: int, method: String, args: Array) -> void:
 		w.money = int(w.money) + COLLECT_REWARD
 		_commit(peer, w)
 		main.net.event("Economy", "found", [args[0], w.collectibles.size()], peer)
+	elif method == "snack" and args.size() == 1 and args[0] is String:
+		var why := order(peer, args[0])
+		main.net.event("Economy", "snacked", [why], peer)
 	elif method == "game" and args.size() == 2 and args[0] is String and args[1] is int:
 		# mini-game payout: capped and rate limited, the score itself is not trusted further
 		if _clock - _paid.get(peer, -GAME_COOLDOWN) < GAME_COOLDOWN or not main.near_game(peer, args[0]): return
 		_paid[peer] = _clock
-		reward(peer, clampi(args[1], 0, GAME_REWARD_MAX))
+		var pay := clampi(args[1], 0, GAME_REWARD_MAX)
+		reward(peer, pay)
+		main.net.event("Economy", "paid", [pay], peer)
 
 func net_event(method: String, args: Array) -> void:
 	match method:
 		"wallet":
 			mine = args[0]
 			wallet_changed.emit()
+		"paid":
+			message.emit(Loc.t("Oyun mükafatı") + " +%d₼" % int(args[0]))
+			wallet_changed.emit()
 		"bought":
 			message.emit(Loc.t("Alındı") if args[2] == "" else Loc.t(args[2]))
 			wallet_changed.emit()
+		"snacked":
+			if args[0] == "":
+				main.player.boost_time = BOOST_SECONDS  # for the client's own prediction
+				message.emit(Loc.t("Nuş olsun! Bir az sürətləndiniz"))
+			else:
+				message.emit(Loc.t(args[0]))
 		"found":
 			message.emit(Loc.t("Gizli əşya tapıldı") + " (%d) +%d₼" % [args[1], COLLECT_REWARD])
 			main.collectible_taken(args[0])

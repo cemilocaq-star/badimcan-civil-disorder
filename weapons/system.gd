@@ -223,6 +223,7 @@ func impact(c, s: Dictionary) -> void:
 		c.set_meta("stun", 1.5)
 		c.velocity = push
 	else: return
+	main.rounds.knocked(s.owner, c)
 	scored(s.owner)
 
 # every hit pays a little; every fifth one also drops a skin, rarer ones less often

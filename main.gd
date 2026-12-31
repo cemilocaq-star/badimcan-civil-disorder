@@ -8,6 +8,8 @@ const Settings = preload("res://core/settings.gd")
 const Profile = preload("res://core/profile.gd")
 const Controls = preload("res://core/controls.gd")
 const Loc = preload("res://core/loc.gd")
+const Interiors = preload("res://world/interiors.gd")
+const Veg = preload("res://characters/veg.gd")
 
 var player: CharacterBody3D
 var net
@@ -21,6 +23,8 @@ var objects
 var hud
 var menu
 var people
+var games
+var rounds
 var subtitles
 var touch
 var _blur: MeshInstance3D
@@ -68,6 +72,8 @@ func _ready() -> void:
 	subtitles = _child(preload("res://ui/subtitles.gd"))
 	people = _child(preload("res://npc/population.gd"))
 	menu = _child(preload("res://ui/menu.gd"))
+	games = _child(preload("res://ui/minigames.gd"))
+	rounds = _child(preload("res://core/rounds.gd"))
 	_make_blur()
 	if touch_controls(): get_tree().root.content_scale_factor = 1.15
 	apply_settings()
@@ -137,9 +143,34 @@ func make_player(pos: Vector3, info: Dictionary) -> CharacterBody3D:
 	dress_player(b, info)
 	return b
 
-# clothes and colours chosen by the player
-func dress_player(_body: CharacterBody3D, _info: Dictionary) -> void:
-	pass
+# who the player chose to be: 0 is the eggplant, 1.. are the townsfolk (characters/veg.gd)
+func character_model(index: int, colors: Dictionary) -> Node3D:
+	var model: Node3D
+	if index <= 0:
+		model = A.model(EGG)
+		var skin := str(colors.get("skin", ""))
+		if skin.is_valid_html_color(): A.recolor(model, Color(skin))
+	else:
+		model = Veg.avatar(index - 1)
+	return model
+
+func dress_player(body: CharacterBody3D, info: Dictionary) -> void:
+	var index := clampi(int(info.get("character", 0)), 0, Veg.count())
+	var colors = info.get("colors", info.get("character_colors", {}))
+	if not colors is Dictionary: colors = {}
+	var look := "%d %s" % [index, colors.get("skin", "")]
+	if look == body.get_meta("look", "0 "): return
+	body.set_meta("look", look)
+	var old: Node3D = body.model
+	var model := character_model(index, colors)
+	model.set_script(PUPPET)
+	old.get_parent().add_child(model)
+	old.get_parent().move_child(model, 0)
+	old.get_parent().remove_child(old)
+	old.queue_free()
+	body.model = model
+	body.brows.assign([model.get_node("BrowL"), model.get_node("BrowR")])
+	body.mouth = model.get_node("MouthOpen")
 
 func set_client(on: bool) -> void:
 	objects.set_client(on)
@@ -147,20 +178,39 @@ func set_client(on: bool) -> void:
 
 # ------------------------------------------------------------------ rules the host checks
 
-func can_shop(peer: int) -> bool:
+func _near_entry(peer: int, id: String, reach: float) -> bool:
 	var body = net.player_node(peer)
 	if body == null: return false
-	var shop: Dictionary = L.ENTERABLE[0]
-	return Vector2(body.position.x - shop.x, body.position.z - shop.z).length() < 12.0
+	var e: Dictionary = Interiors.entry(id)
+	return not e.is_empty() and Vector2(body.position.x - e.x, body.position.z - e.z).length() < reach
 
-func near_game(_peer: int, _id: String) -> bool:
-	return false
+func can_shop(peer: int) -> bool:
+	return _near_entry(peer, "weapons", 12.0)
 
-func collectible_position(_id: String):
-	return null
+func can_order(peer: int, id: String) -> bool:
+	return _near_entry(peer, id, 14.0)
+
+# mini game payouts only count for somebody standing at a machine
+func near_game(peer: int, id: String) -> bool:
+	var body = net.player_node(peer)
+	return body != null and city.interiors.game_distance(id, body.position) < 5.0
+
+func collectible_position(id: String):
+	return Interiors.collectibles().get(id)
 
 func collectible_taken(_id: String) -> void:
-	pass
+	city.interiors.refresh_loot()
+
+# ------------------------------------------------------------------ screens opened from the world
+
+func open_shop() -> void:
+	menu.open("shop")
+
+func open_characters() -> void:
+	menu.open("character")
+
+func play_game(kind: String) -> void:
+	games.start(kind)
 
 # ------------------------------------------------------------------ input
 
