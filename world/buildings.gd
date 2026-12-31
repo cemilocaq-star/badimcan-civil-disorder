@@ -265,6 +265,60 @@ func build(spec: Dictionary, into) -> void:
 	cell = into
 	rng.seed = spec.seed
 	call("_" + spec.kind, spec)
+	if WALL_DETAILS.has(spec.kind) and not spec.has("id"):
+		wall_details(spec)
+
+# kind -> [window spacing, floor height, chance of an air conditioner under a window]
+const WALL_DETAILS := {"brick": [2.7, FLOOR, 0.14], "flats": [3.4, FLOOR, 0.12], "massiv": [3.0, FLOOR, 0.16],
+	"old": [2.6, 3.2, 0.07], "house": [2.8, 3.2, 0.1]}
+
+static func wall_height(spec: Dictionary) -> float:
+	match spec.kind:
+		"old": return 4.0 + 3.2 * (spec.floors - 1)
+		"house": return 3.2 * spec.floors + 0.3
+		"flats": return GROUND + FLOOR * (spec.floors - 2)
+	return GROUND + FLOOR * (spec.floors - 1)
+
+# drainpipes, air conditioners and a back door, so side and rear walls are not bare.
+# Has its own random stream: adding details must not reshuffle the buildings themselves.
+func wall_details(spec: Dictionary) -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = spec.seed ^ 0x5EED
+	var info: Array = WALL_DETAILS[spec.kind]
+	var h := wall_height(spec)
+	var metal: Material = P.get_mat("metal")
+	var pipe: Color = [Color(0.22, 0.23, 0.25), Color(0.45, 0.25, 0.18), Color(0.55, 0.57, 0.58)][r.randi() % 3]
+	for k in 4:  # 0 front, 1 and 3 ends, 2 back
+		var face: int = (spec.face + k) % 4
+		var yaw := yaw_of(face)
+		var b := Basis(Vector3.UP, yaw)
+		var width: float = spec.w if face % 2 == 0 else spec.d
+		var half: float = (spec.d if face % 2 == 0 else spec.w) / 2.0
+		var mid: Vector3 = Vector3(spec.x, 0, spec.z) + b * Vector3(0, 0, half)
+		if k == 2 or (k == 0 and spec.kind in ["brick", "old", "house"]):
+			for side in [-1.0, 1.0]:
+				var x: float = side * (width / 2 - 0.22)
+				cell.near.cylinder(metal, mid + b * Vector3(x, 0.25, 0.13), 0.07, h - 0.3, pipe, 6)
+				cell.near.box(metal, mid + b * Vector3(x, h - 0.1, 0.16), Vector3(0.3, 0.22, 0.28), pipe, yaw)
+				cell.near.box(metal, mid + b * Vector3(x, 0.22, 0.26), Vector3(0.14, 0.14, 0.34), pipe, yaw)
+		# the front has balconies and shops; a massiv keeps its fire escape on end 1
+		if k == 0 or (k == 1 and spec.kind == "massiv"): continue
+		var cols := int(maxf(1.0, round(width / info[0])))
+		var step := width / cols
+		for row in range(1, int((h - 1.6) / info[1]) + 1):
+			for c in cols:
+				if r.randf() >= info[2]: continue
+				var at := mid + b * Vector3(-width / 2 + (c + 0.5) * step, row * info[1] + 0.45, 0.2)
+				cell.near.box(metal, at, Vector3(0.82, 0.52, 0.34), Color(0.82, 0.83, 0.82).darkened(r.randf() * 0.25), yaw)
+				cell.near.box(metal, at + b * Vector3(-0.1, 0, 0.18), Vector3(0.4, 0.4, 0.02), Color(0.14, 0.14, 0.15), yaw)
+				cell.near.box(metal, at + b * Vector3(0.36, -0.45, -0.12), Vector3(0.05, 0.5, 0.05), pipe, yaw)
+		if k == 2 and cols > 1:
+			# stands on the pier between two windows, not across one
+			var door := mid + b * Vector3(-width / 2 + r.randi_range(1, cols - 1) * step, 0, 0.07)
+			cell.near.box(P.get_mat("trim"), door + b * Vector3(0, 1.18, -0.02), Vector3(1.14, 2.36, 0.08), Color(0.62, 0.6, 0.56), yaw)
+			cell.near.box(metal, door + b * Vector3(0, 1.1, 0.04), Vector3(0.9, 2.2, 0.06), pipe.darkened(0.15), yaw)
+			cell.near.box(metal, door + b * Vector3(0.28, 1.05, 0.1), Vector3(0.06, 0.18, 0.05), Color(0.8, 0.68, 0.35), yaw)
+			cell.near.box(P.get_mat("glow"), door + b * Vector3(0, 2.6, 0.12), Vector3(0.34, 0.16, 0.2), Color(1.0, 0.78, 0.45), yaw)
 
 func _tower(s: Dictionary) -> void:
 	var x: float = s.x

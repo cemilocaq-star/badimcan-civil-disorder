@@ -35,3 +35,12 @@ Output and Debugger errors, Godot version and graphics card.
 
 Dependencies to respect: `main.gd` creates every system by hand and the order matters; network code finds
 nodes by name under `/root/Main`; `world/surface.gd` feeds both the ground shader and footsteps.
+
+## Stage 1: city (in progress)
+
+Done: drainpipes, air conditioners and rear doors with a lamp on brick, flats, long apartment blocks,
+old-town and detached houses (`world/buildings.gd`, `wall_details`). Compared from the same three camera
+positions: 1 to 4% more primitives, 2 or 3 more draw calls.
+
+Open: district identity at street level, road furniture and drainage, facade variety for towers and
+offices, more interiors. Stage 0 stays open until the phone and PC results are in.
