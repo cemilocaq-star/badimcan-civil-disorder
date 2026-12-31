@@ -79,6 +79,7 @@ class Npc:
 	var cooldown := 0.0       # until the next reaction
 	var seated := false
 	var walking := false
+	var pace := 0             # steps taken, for the sound of feet
 	var indoors := false
 	var wide := 0.5           # widest body radius
 	var group := -1
@@ -483,6 +484,11 @@ func _animate(n: Npc, dt: float) -> void:
 	var rot_r := Vector3(swing * 0.8, 0, sin(t * 1.7) * 0.04)
 	var lift := Vector3(0, 0.415 + (absf(sin(t * 7.5)) * 0.05 if walking else 0.0), 0)
 	var lean := Vector3(0, 0, sin(t * 7.5) * 0.05 if walking else 0.0)
+	if walking and main.sound:
+		var pace := floori(t * 7.5 / PI)
+		if pace != n.pace:
+			n.pace = pace
+			main.sound.step(n.node.global_position, 0.3)
 	n.parts.LegL.rotation.x = swing
 	n.parts.LegR.rotation.x = -swing
 	if n.seated:

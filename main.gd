@@ -25,6 +25,7 @@ var menu
 var people
 var games
 var rounds
+var sound
 var subtitles
 var touch
 var _blur: MeshInstance3D
@@ -74,6 +75,7 @@ func _ready() -> void:
 	menu = _child(preload("res://ui/menu.gd"))
 	games = _child(preload("res://ui/minigames.gd"))
 	rounds = _child(preload("res://core/rounds.gd"))
+	sound = _child(preload("res://core/sound.gd"))
 	_make_blur()
 	if touch_controls(): get_tree().root.content_scale_factor = 1.15
 	apply_settings()

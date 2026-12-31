@@ -25,6 +25,18 @@ Detailed models: characters with animated limbs and faces, seven NPC outfits, bu
 ten weapons, street and playground props, trees and grass, PBR materials, day/night with street lamps.
 See `ROADMAP.md` for what is left and `CREDITS.md` for licences.
 
+## Places you can use
+Fifteen buildings are open (`world/interiors.gd`): weapon shop, supermarket, clothes shop, fish restaurant,
+teahouse, arcade, bowling hall, mall, police station, garage, office, hotel, house, flat and a ruin.
+Sit on chairs, order food (you move faster for a while), buy weapons and skins, play the two machines,
+and look for the golden dolmas. Townsfolk walk in, sit down and ride the bus between two stops.
+**Personaj** in the menu changes who you are; **Oyun rejimləri** starts the dolma hunt or the knock-down
+battle.
+
+## Sounds
+Footsteps, the background of each district, engines and thunder are synthesised by `tools/make_audio.py`
+(our own, CC0). They have been checked for level only, not judged by ear.
+
 ## Townsfolk and the BADIMCAN language
 About a hundred vegetable townsfolk (`characters/veg.gd`, `npc/population.gd`) chat in groups and walk the
 pavements. They speak an invented language with recorded voices and optional subtitles; subtitle and

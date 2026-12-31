@@ -1,4 +1,5 @@
 extends Node3D
+const Sound = preload("res://core/sound.gd")
 # Limbs, blinking and mouth for the eggplant. Driven by how the node actually moves,
 # so the local player, network avatars and NPCs all animate without extra sync.
 var arm_l: Node3D
@@ -37,7 +38,12 @@ func _process(dt: float) -> void:
 	if flat > 80.0: flat = 0.0
 	speed = lerpf(speed, flat, minf(1.0, 12.0 * dt))
 	air = lerpf(air, clampf(absf(d.y / dt) / 4.0, 0.0, 1.0), minf(1.0, 10.0 * dt))
+	var before := floori(step / PI)
 	step += dt * clampf(speed * 1.7, 0.0, 15.0)
+	# a foot lands every half turn of the stride
+	if floori(step / PI) != before and body is CharacterBody3D and Sound.instance and speed > 1.0 \
+			and air < 0.3 and position.y < 0.02 and body.get("ride") == null and body.get("pose") == 0:
+		Sound.instance.step(body.global_position, clampf(speed / 9.0, 0.35, 1.0))
 	var amount := clampf(speed / 6.0, 0.0, 1.0)
 	var swing := sin(step) * amount * .85
 	var idle := sin(Time.get_ticks_msec() * .002 + get_instance_id() % 7) * .04
