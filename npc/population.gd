@@ -1,0 +1,512 @@
+extends Node
+# The townsfolk: groups chatting at fixed places and walkers on the pavements.
+# Walkers are a function of the shared world time, so every peer sees them in the same place
+# without any traffic. The host picks conversations and tells the others what to play.
+# Speech is in the BADIMCAN language: audio and optional subtitles, never floating text.
+
+var main
+const V = preload("res://characters/veg.gd")
+const Settings = preload("res://core/settings.gd")
+const DATA := "res://npc/dialogue.json"
+const ENV_HZ := 15.0
+const HEAR := 16.0            # subtitles only for what the listener can plausibly hear
+const WALK_SPEED := 1.25
+
+# [x, z, place, size, seated yaw (null = standing)]
+const SPOTS := [
+	[-12.0, 14.0, "square", 3, null], [16.0, -28.0, "square", 2, null], [30.0, 20.0, "square", 2, null],
+	[-23.0, -3.0, "square", 2, PI / 2], [23.0, 12.0, "square", 2, -PI / 2],
+	[-40.0, 56.0, "beach", 2, null], [52.0, 56.0, "beach", 3, null], [-140.0, 55.0, "beach", 2, null], [128.0, 55.0, "beach", 2, null],
+	[-178.0, -172.0, "oldtown", 3, null], [-188.0, -162.0, "oldtown", 2, null], [-105.0, -100.0, "oldtown", 2, null],
+	[106.0, -52.0, "downtown", 2, null], [140.0, -52.0, "downtown", 3, null], [270.0, -52.0, "downtown", 2, null],
+	[10.0, -131.0, "market", 3, null], [-22.0, -131.0, "market", 2, null], [0.0, -221.0, "square", 2, null],
+	[2.0, -100.0, "industry", 2, null], [101.0, 12.0, "park", 3, null], [126.0, -22.0, "park", 2, null],
+	[-150.0, 39.0, "any", 2, null], [104.0, -327.0, "industry", 2, null],
+]
+# pavement loops [x0, z0, x1, z1, walkers]
+const LOOPS := [
+	[-53.7, -37.0, 53.7, 37.0, 9], [66.4, -123.6, 143.6, -51.6, 7], [236.4, -123.6, 313.6, -51.6, 6],
+	[66.4, -208.6, 143.6, -136.4, 6], [326.4, -123.6, 393.6, -51.6, 5], [-209.0, -37.0, -131.0, 37.0, 5],
+	[-53.7, -208.6, 55.4, -133.8, 7], [-170.0, 53.4, 170.0, 54.6, 10],
+]
+
+var npcs: Array = []
+var groups: Array = []
+var lines := {}               # conversation id -> data
+var reactions := {}
+var clips := {}
+var _built := false
+var _think := 0.0
+var _recent: Array = []       # conversations used lately, anywhere
+var _was_raining := false
+var _watch := 0.0
+
+class Npc:
+	var node: Node3D
+	var lift: Node3D
+	var parts := {}
+	var name := ""
+	var voice := "a0"
+	var pitch := 1.0
+	var audio: AudioStreamPlayer3D
+	var envelope := ""
+	var said := -1.0          # seconds into the current clip, -1 when silent
+	var length := 0.0
+	var gesture := ""
+	var gesture_t := 0.0
+	var yaw := 0.0
+	var home_yaw := 0.0
+	var turn_to := Vector3.INF
+	var blink := 2.0
+	var cooldown := 0.0       # until the next reaction
+	var seated := false
+	var wide := 0.5           # widest body radius
+	var group := -1
+	var loop: Array = []      # walkers only
+	var phase := 0.0
+	var direction := 1.0
+	var side := Vector3.ZERO  # stepped aside to let somebody through
+	var seed := 0.0
+
+func _ready() -> void:
+	name = "People"
+	add_to_group("replicated")
+	var data = JSON.parse_string(FileAccess.get_file_as_string(DATA))
+	if data is Dictionary:
+		for c in data.conversations: lines[c.id] = c
+		reactions = data.reactions
+		clips = data.clips
+
+# ------------------------------------------------------------------ building
+
+func _build() -> void:
+	_built = true
+	var space: PhysicsDirectSpaceState3D = main.get_world_3d().direct_space_state
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4151
+	var index := 0
+	var slim := 120   # bench sitters come from further down the list: only the slim ones fit
+	for spot in SPOTS:
+		var seated: bool = spot[4] != null
+		var centre := Vector3(spot[0], 0.0, spot[1])
+		if not seated: centre = _free_spot(space, centre)
+		var group := {"pos": centre, "place": spot[2], "members": [], "casting": "abc"[groups.size() % 3],
+			"next": rng.randf_range(2.0, 12.0), "play": {}, "history": []}
+		var size: int = spot[3]
+		for k in size:
+			if seated:
+				while _width(slim) > 0.56: slim += 1
+			var n := _person(slim if seated else index, rng)
+			if seated: slim += 1
+			n.group = groups.size()
+			n.voice = group.casting + str(k % 2)
+			n.seated = seated
+			var at: Vector3
+			if seated:
+				# side by side on a bench
+				var along := Vector3(cos(spot[4]), 0, -sin(spot[4]))
+				at = centre + along * (k - (size - 1) * 0.5) * 1.1
+				n.home_yaw = spot[4]
+			else:
+				var a := TAU * k / size + rng.randf_range(-0.2, 0.2) + PI / 2
+				at = centre + Vector3(sin(a), 0, cos(a)) * (1.05 if size == 2 else 1.25)
+				n.home_yaw = atan2(centre.x - at.x, centre.z - at.z)
+				_body(n)
+			n.yaw = n.home_yaw
+			n.node.position = at
+			n.node.rotation.y = n.yaw
+			group.members.append(n)
+			index += 1
+		groups.append(group)
+	for loop in LOOPS:
+		var count: int = loop[4]
+		for k in count:
+			var n := _person(index, rng)
+			n.voice = "abc"[index % 3] + str(index % 2)
+			n.loop = loop
+			n.direction = 1.0 if k % 2 == 0 else -1.0
+			n.phase = float(k) / count
+			index += 1
+	_walk(0.0)
+
+func _person(index: int, rng: RandomNumberGenerator) -> Npc:
+	var n := Npc.new()
+	n.node = V.build(index)
+	n.wide = _width(index)
+	n.lift = n.node.get_node("Lift")
+	for c in n.lift.get_children(): n.parts[str(c.name)] = c
+	n.name = V.NAMES[(index * 7) % V.NAMES.size()]
+	n.pitch = rng.randf_range(0.93, 1.09)
+	n.seed = rng.randf() * 10.0
+	n.blink = rng.randf_range(0.5, 4.0)
+	n.node.scale = Vector3.ONE * rng.randf_range(0.92, 1.06)
+	add_child(n.node)
+	npcs.append(n)
+	return n
+
+func _width(index: int) -> float:
+	var wide := 0.0
+	for point in V.SPECIES[V.pick(index)[0]][1]: wide = maxf(wide, point[1])
+	return wide
+
+# standing people can be bumped into; a CharacterBody does not pull the camera forward
+func _body(n: Npc) -> void:
+	var body := CharacterBody3D.new()
+	var shape := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.45
+	capsule.height = 1.8
+	shape.shape = capsule
+	shape.position.y = 0.9
+	body.add_child(shape)
+	n.node.add_child(body)
+
+# the nearest open, level ground to where a group would like to stand
+func _free_spot(space: PhysicsDirectSpaceState3D, wish: Vector3) -> Vector3:
+	var shape := SphereShape3D.new()
+	shape.radius = 2.0
+	for ring in 12:
+		for k in 1 if ring == 0 else 12:
+			var at := wish + Vector3(sin(k * TAU / 12), 0, cos(k * TAU / 12)) * ring * 1.5
+			var q := PhysicsShapeQueryParameters3D.new()
+			q.shape = shape
+			q.transform = Transform3D(Basis(), at + Vector3.UP * 2.3)
+			q.collision_mask = 1
+			var ray := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 30.0, at + Vector3.DOWN * 3.0, 1)
+			var ground := space.intersect_ray(ray)
+			if ground and absf(ground.position.y) < 0.35 and space.intersect_shape(q, 1).is_empty():
+				return at
+	return wish
+
+# ------------------------------------------------------------------ every frame
+
+func _process(dt: float) -> void:
+	if not _built:
+		if Engine.get_physics_frames() < 3: return
+		_build()
+	var camera: Vector3 = main.cam.global_position
+	_walk(dt)
+	for g in groups:
+		if not g.play.is_empty(): _play(g, dt)
+	for n: Npc in npcs:
+		var far: float = n.node.position.distance_squared_to(camera)
+		n.node.visible = far < 140.0 * 140.0
+		n.cooldown -= dt
+		if n.said >= 0.0:
+			n.said += dt * n.audio.pitch_scale
+			if n.said > n.length: n.said = -1.0
+		if far < 45.0 * 45.0: _animate(n, dt)
+	_think -= dt
+	if _think <= 0.0:
+		_think = 0.25
+		_react()
+		if not main.net.client: _direct()
+
+func _walk(dt: float) -> void:
+	var time: float = main.world.time
+	var players := _players()
+	for n: Npc in npcs:
+		if n.loop.is_empty(): continue
+		var w: float = n.loop[2] - n.loop[0]
+		var h: float = n.loop[3] - n.loop[1]
+		var round := 2.0 * (w + h)
+		var s := fposmod(n.direction * time * WALK_SPEED + n.phase * round, round)
+		var at: Vector3
+		var ahead: Vector3
+		if s < w:
+			at = Vector3(n.loop[0] + s, 0, n.loop[1])
+			ahead = Vector3.RIGHT
+		elif s < w + h:
+			at = Vector3(n.loop[2], 0, n.loop[1] + s - w)
+			ahead = Vector3.BACK
+		elif s < 2.0 * w + h:
+			at = Vector3(n.loop[2] - (s - w - h), 0, n.loop[3])
+			ahead = Vector3.LEFT
+		else:
+			at = Vector3(n.loop[0], 0, n.loop[3] - (s - 2.0 * w - h))
+			ahead = Vector3.FORWARD
+		ahead *= n.direction
+		# the two directions keep to their own side
+		at += ahead.cross(Vector3.UP) * 0.45
+		var want := Vector3.ZERO
+		for p in players:
+			var away: Vector3 = at + n.side - p.global_position
+			away.y = 0.0
+			if away.length() < 1.5:
+				want = ahead.cross(Vector3.UP) * (1.1 if away.dot(ahead.cross(Vector3.UP)) >= 0.0 else -1.1)
+		n.side = n.side.lerp(want, minf(1.0, dt * 4.0))
+		n.node.position = at + n.side
+		n.yaw = lerp_angle(n.yaw, atan2(ahead.x, ahead.z), minf(1.0, dt * 8.0) if dt > 0.0 else 1.0)
+		n.node.rotation.y = n.yaw
+
+func _players() -> Array:
+	var out: Array = [main.player]
+	out.append_array(main.net.avatars.values())
+	return out
+
+# ------------------------------------------------------------------ body language
+
+func _animate(n: Npc, dt: float) -> void:
+	var t: float = main.world.time + n.seed
+	var arm_l: Node3D = n.parts.ArmL
+	var arm_r: Node3D = n.parts.ArmR
+	var walking := not n.loop.is_empty()
+	var swing := sin(t * 7.5) * 0.65 if walking else 0.0
+	var rot_l := Vector3(-swing * 0.8, 0, -sin(t * 1.7) * 0.04)
+	var rot_r := Vector3(swing * 0.8, 0, sin(t * 1.7) * 0.04)
+	var lift := Vector3(0, 0.415 + (absf(sin(t * 7.5)) * 0.05 if walking else 0.0), 0)
+	var lean := Vector3(0, 0, sin(t * 7.5) * 0.05 if walking else 0.0)
+	n.parts.LegL.rotation.x = swing
+	n.parts.LegR.rotation.x = -swing
+	if n.seated:
+		lift = Vector3(0, 0.47, n.wide - 0.3)   # back clear of the backrest
+		n.parts.LegL.rotation.x = -1.4 + sin(t * 2.0) * 0.08
+		n.parts.LegR.rotation.x = -1.4 - sin(t * 2.0) * 0.08
+		rot_l = Vector3(-0.5, 0, -0.1)
+		rot_r = Vector3(-0.5, 0, 0.1)
+	if n.gesture != "":
+		n.gesture_t += dt
+		var k := sin(clampf(n.gesture_t / 1.6, 0.0, 1.0) * PI)
+		var g := n.gesture_t
+		match n.gesture:
+			"wave":
+				rot_r = rot_r.lerp(Vector3(-0.3, 0, 2.4 + sin(g * 12.0) * 0.35), k)
+			"point":
+				rot_r = rot_r.lerp(Vector3(-1.5, 0, 0.2), k)
+			"shrug":
+				rot_l = rot_l.lerp(Vector3(-0.5, 0, -1.1), k)
+				rot_r = rot_r.lerp(Vector3(-0.5, 0, 1.1), k)
+				lift.y += 0.04 * k
+			"nod":
+				lean.x = absf(sin(g * 7.0)) * 0.14 * k
+			"no":
+				lean.y = sin(g * 11.0) * 0.3 * k
+			"think":
+				rot_r = rot_r.lerp(Vector3(-2.0, 0, -0.35), k)
+				lean.z = 0.08 * k
+			"surprise":
+				rot_l = rot_l.lerp(Vector3(0, 0, -1.9), k)
+				rot_r = rot_r.lerp(Vector3(0, 0, 1.9), k)
+				lift.y += maxf(sin(g * 9.0), 0.0) * 0.16 * k
+			"facepalm":
+				rot_r = rot_r.lerp(Vector3(-2.5, 0, -0.55), k)
+				lean.x = 0.15 * k
+			"look":
+				lean.y = sin(g * 3.4) * 0.6 * k
+			"dance":
+				rot_l = rot_l.lerp(Vector3(sin(g * 9.0), 0, -1.8), k)
+				rot_r = rot_r.lerp(Vector3(-sin(g * 9.0), 0, 1.8), k)
+				lift.y += absf(sin(g * 9.0)) * 0.18 * k
+				lean.y = sin(g * 4.5) * 0.7 * k
+			"laugh":
+				lift.y += absf(sin(g * 14.0)) * 0.08 * k
+				lean.x = -0.12 * k
+				rot_l = rot_l.lerp(Vector3(-0.7, 0, -0.3), k)
+				rot_r = rot_r.lerp(Vector3(-0.7, 0, 0.3), k)
+		if n.gesture_t > 1.6: n.gesture = ""
+	arm_l.rotation = rot_l
+	arm_r.rotation = rot_r
+	n.lift.position = lift
+	n.lift.rotation = lean
+	n.lift.scale.y = 1.0 + sin(t * 2.3) * 0.012
+	# mouth follows the loudness of the voice
+	var open := 0
+	if n.said >= 0.0 and not n.envelope.is_empty():
+		open = n.envelope.substr(mini(int(n.said * ENV_HZ), n.envelope.length() - 1), 1).to_int()
+	var mouth: Node3D = n.parts.MouthOpen
+	mouth.visible = open > 1
+	mouth.scale = Vector3(1.0 + open * 0.015, 0.35 + open * 0.11, 1.0)
+	n.parts.Smile.visible = not mouth.visible
+	n.blink -= dt
+	var shut := 1.1 if n.blink < 0.13 else 0.0
+	if n.blink < 0.0: n.blink = 1.5 + fposmod(t * 1.37, 3.5)
+	n.parts.LidL.rotation.x = shut
+	n.parts.LidR.rotation.x = shut
+	# talkers turn towards whoever they are listening to
+	if not walking and not n.seated:
+		var goal := n.home_yaw
+		if n.turn_to != Vector3.INF:
+			var d := n.turn_to - n.node.position
+			if d.length_squared() > 0.04: goal = atan2(d.x, d.z)
+		n.yaw = lerp_angle(n.yaw, goal, minf(1.0, dt * 6.0))
+		n.node.rotation.y = n.yaw
+
+# ------------------------------------------------------------------ voices
+
+# play one recorded line from a person's mouth
+func say(n: Npc, clip: String, text: String, loudness := 0.0) -> float:
+	var key := n.voice + "/" + clip
+	if not clips.has(key): return 0.0
+	if n.audio == null:
+		n.audio = AudioStreamPlayer3D.new()
+		n.audio.bus = "Voice"
+		n.audio.unit_size = 5.0
+		n.audio.max_distance = 28.0
+		n.audio.position.y = 1.4
+		n.node.add_child(n.audio)
+	var stream: AudioStream = load("res://audio/voice/%s.ogg" % key)
+	if stream == null: return 0.0
+	var ear: Vector3 = main.cam.global_position
+	var mouth := n.node.position + Vector3.UP * 1.4
+	# a wall between them muffles the voice
+	var ray := PhysicsRayQueryParameters3D.create(ear, mouth, 1)
+	ray.exclude = [main.player.get_rid()]
+	var hit: Dictionary = main.get_world_3d().direct_space_state.intersect_ray(ray)
+	var muffled: bool = not hit.is_empty() and not hit.collider is CharacterBody3D
+	n.audio.attenuation_filter_cutoff_hz = 1400.0 if muffled else 20500.0
+	n.audio.volume_db = loudness - (7.0 if muffled else 0.0)
+	n.audio.stream = stream
+	n.audio.pitch_scale = n.pitch
+	n.audio.play()
+	n.said = 0.0
+	n.length = clips[key][0]
+	n.envelope = clips[key][1]
+	var seconds: float = n.length / n.pitch
+	if text != "" and ear.distance_to(mouth) < HEAR and not muffled:
+		main.subtitles.line(n.name, text, seconds)
+	return seconds
+
+func react(n: Npc, kind: String, gesture: String) -> void:
+	if n.cooldown > 0.0 or not reactions.has(kind): return
+	n.cooldown = 7.0
+	var i: int = randi() % reactions[kind].size()
+	say(n, "r_%s%d" % [kind, i], reactions[kind][i])
+	n.gesture = gesture
+	n.gesture_t = 0.0
+
+func _react() -> void:
+	var raining: bool = main.world.rain > 0.25
+	var started := raining and not _was_raining
+	_was_raining = raining
+	var me: CharacterBody3D = main.player
+	var watched: Npc = null
+	var rain_voices := 0
+	for n: Npc in npcs:
+		var mine: float = n.node.position.distance_to(me.position)
+		if mine > 30.0: continue
+		if started and rain_voices < 2 and mine < 14.0 and randf() < 0.5:
+			rain_voices += 1
+			react(n, "rain", "look")
+		for p in _players():
+			var flat := Vector2(p.position.x - n.node.position.x, p.position.z - n.node.position.z)
+			var close: bool = flat.length() < 1.35 and absf(p.position.y) < 2.5
+			if close:
+				var fast: bool = p.velocity.length() > 9.0 or p.ride != null
+				_interrupt(n.group)
+				react(n, "hit" if fast else "bump", "surprise")
+				n.turn_to = p.position
+			elif p.dance_time > 0.0 and flat.length() < 4.0 and n.group >= 0 and groups[n.group].play.is_empty():
+				n.turn_to = p.position
+				react(n, "greet", "wave")
+		if mine < 3.0 and me.velocity.length() < 0.5 and (n.group < 0 or groups[n.group].play.is_empty()):
+			var to := n.node.position - me.position
+			if to.normalized().dot(-main.cam.global_transform.basis.z) > 0.85: watched = n
+	_watch = _watch + 0.25 if watched else 0.0
+	if _watch > 3.5 and watched:
+		_watch = -20.0
+		watched.turn_to = me.position
+		react(watched, "watched", "shrug")
+
+# ------------------------------------------------------------------ conversations
+
+func _suits(c: Dictionary, place: String) -> bool:
+	if not ("any" in c.places or place in c.places): return false
+	match str(c.when):
+		"day": return not main.world.is_night()
+		"night": return main.world.is_night()
+		"rain": return main.world.rain > 0.15
+	return true
+
+# host: start conversations where somebody is around to hear them
+func _direct() -> void:
+	var density: float = Settings.get_value("dialogue_density")
+	var players := _players()
+	var talking := 0
+	for g in groups:
+		if not g.play.is_empty(): talking += 1
+	for i in groups.size():
+		var g: Dictionary = groups[i]
+		g.next -= 0.25
+		if not g.play.is_empty() or g.next > 0.0 or density <= 0.0 or talking >= 3: continue
+		if not players.any(func(p): return p.position.distance_to(g.pos) < 26.0): continue
+		var pool: Array = []
+		for id in lines:
+			var c: Dictionary = lines[id]
+			if _suits(c, g.place) and not id in g.history and not id in _recent:
+				pool.append(id)
+				# weather and place are worth talking about
+				if str(c.when) != "any" or g.place in c.places:
+					pool.append(id)
+					pool.append(id)
+		if pool.is_empty():
+			g.history.clear()
+			_recent.clear()
+			continue
+		var choice: String = pool[randi() % pool.size()]
+		_start(i, choice)
+		main.net.event("People", "talk", [i, choice])
+		talking += 1
+
+func _start(index: int, id: String) -> void:
+	if not _built or index < 0 or index >= groups.size() or not lines.has(id): return
+	var g: Dictionary = groups[index]
+	g.play = {"id": id, "turn": -1, "wait": 0.0}
+	g.history.append(id)
+	if g.history.size() > 10: g.history.pop_front()
+	_recent.append(id)
+	if _recent.size() > 14: _recent.pop_front()
+
+func _play(g: Dictionary, dt: float) -> void:
+	var play: Dictionary = g.play
+	play.wait -= dt
+	if play.wait > 0.0: return
+	var conv: Dictionary = lines[play.id]
+	play.turn += 1
+	if play.turn >= conv.turns.size():
+		_end(g)
+		return
+	var turn: Dictionary = conv.turns[play.turn]
+	var speaker: Npc = g.members[int(turn.s) % g.members.size()]
+	var seconds := say(speaker, "%s_%d" % [play.id, play.turn], turn.text)
+	speaker.gesture = turn.gesture
+	speaker.gesture_t = 0.0
+	for n: Npc in g.members:
+		n.turn_to = g.pos if n == speaker and g.members.size() > 2 else speaker.node.position
+		if n == speaker: n.turn_to = g.members[(int(turn.s) + 1) % g.members.size()].node.position
+		elif n != speaker and turn.mood == "laugh" and randf() < 0.6:
+			n.gesture = "laugh"
+			n.gesture_t = 0.0
+	# an angry answer cuts in before the other has finished
+	var next: int = play.turn + 1
+	var rude: bool = next < conv.turns.size() and conv.turns[next].mood == "angry"
+	play.wait = maxf(seconds + (-0.2 if rude else 0.45), 0.6)
+
+func _end(g: Dictionary) -> void:
+	var density: float = maxf(Settings.get_value("dialogue_density"), 0.1)
+	g.play = {}
+	g.next = randf_range(14.0, 30.0) / density
+	for n: Npc in g.members: n.turn_to = Vector3.INF
+
+# somebody barged in: the conversation breaks off
+func _interrupt(index: int) -> void:
+	if index < 0 or groups[index].play.is_empty(): return
+	if main.net.client: return
+	_cut(index)
+	main.net.event("People", "cut", [index])
+
+func _cut(index: int) -> void:
+	if not _built or index < 0 or index >= groups.size(): return
+	var g: Dictionary = groups[index]
+	if g.play.is_empty(): return
+	for n: Npc in g.members:
+		if n.said >= 0.0:
+			n.audio.stop()
+			n.said = -1.0
+	var other: Npc = g.members[g.members.size() - 1]
+	other.cooldown = 0.0
+	react(other, "cut", "look")
+	_end(g)
+
+func net_event(method: String, args: Array) -> void:
+	if method == "talk" and args.size() == 2: _start(int(args[0]), str(args[1]))
+	elif method == "cut" and args.size() == 1: _cut(int(args[0]))

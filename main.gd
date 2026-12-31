@@ -20,6 +20,8 @@ var economy
 var objects
 var hud
 var menu
+var people
+var subtitles
 var touch
 var _blur: MeshInstance3D
 var _previous := Projection()
@@ -63,6 +65,8 @@ func _ready() -> void:
 	objects = _child(preload("res://world/objects.gd"))
 	hud = _child(preload("res://ui/hud.gd"))
 	touch = _child(preload("res://ui/touch.gd"))
+	subtitles = _child(preload("res://ui/subtitles.gd"))
+	people = _child(preload("res://npc/population.gd"))
 	menu = _child(preload("res://ui/menu.gd"))
 	_make_blur()
 	if touch_controls(): get_tree().root.content_scale_factor = 1.15

@@ -15,11 +15,20 @@ GitHub **Actions** builds every push to `main`. Open the latest green **Build** 
 Core movement and ragdoll, LAN multiplayer, city zones with NPCs and vehicles, weapon module in `weapons/`.
 Detailed models: characters with animated limbs and faces, seven NPC outfits, buildings, vehicles,
 ten weapons, street and playground props, trees and grass, PBR materials, day/night with street lamps.
-See `ROADMAP.md` for what is left and `CREDITS.md` for the car model licence.
+See `ROADMAP.md` for what is left and `CREDITS.md` for licences.
+
+## Townsfolk and the BADIMCAN language
+About a hundred vegetable townsfolk (`characters/veg.gd`, `npc/population.gd`) chat in groups and walk the
+pavements. They speak an invented language with recorded voices and optional subtitles; subtitle and
+dialogue settings are in the menu. Words and conversations live in `tools/voice/dialogue.py`; the host
+chooses what is said and every player hears the same conversation.
 
 ## Tested
 In Godot 4.4.1 on Linux without a GPU: import, weapon tests, a scripted gameplay run
-(drive, ragdoll, all weapons, night) and host/join between two local instances.
+(drive, ragdoll, all weapons, night) and host/join between two local instances. Townsfolk: a scripted run (walking, talking, being
+interrupted, subtitles off), the same run from an exported package, and a host and client on one machine
+seeing the same walkers and conversations.
+The voices have only been checked for level and clipping, **not judged by ear**.
 **Not tested on a real phone or GPU**, so frame rate on mobile is unknown.
 
 ## Regenerating assets
@@ -32,5 +41,11 @@ Needs Python with `bpy`, `numpy` and `pillow`.
     python3 tools/blender/props.py
     python3 tools/blender/weapons.py
     python3 tools/blender/car.py path/to/CarConcept.glb
+
+Voices (needs `kokoro-onnx`, `soundfile`, `numpy` and the Kokoro model files):
+
+    python3 tools/voice/build.py path/to/kokoro.onnx path/to/voices.bin
+
+Only missing clips are rendered; delete a clip from `audio/voice/` to render it again.
 
 Materials are assigned in `assets.gd` from the material names inside each GLB.
