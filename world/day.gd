@@ -38,6 +38,7 @@ var _next_flash := 6.0
 var _sky_at := [-1.0, -1.0]
 var _was_night := false
 var _roof_check := 0.0
+var _sun_factor := 1.0
 
 func _ready() -> void:
 	name = "World"
@@ -130,6 +131,11 @@ func apply_quality() -> void:
 	env.sky.radiance_size = [Sky.RADIANCE_SIZE_32, Sky.RADIANCE_SIZE_64, Sky.RADIANCE_SIZE_128, Sky.RADIANCE_SIZE_256][Settings.get_value("reflections")]
 	var q: int = Settings.get_value("shadow_quality")
 	sun.shadow_enabled = q > 0
+	# OpenGL draws shadowed sunlight in a second pass that comes out much brighter
+	var bright: bool = q > 0 and Settings.method() == "gl_compatibility"
+	_sun_factor = 0.55 if bright else 1.0
+	env.tonemap_exposure = 0.78 if bright else 0.92
+	env.adjustment_saturation = 1.0 if bright else 1.12
 	sun.directional_shadow_max_distance = Settings.get_value("shadow_distance")
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if q < 2 else (DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if q < 3 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS)
 	sun.light_angular_distance = 0.9 if Settings.get_value("soft_shadows") else 0.0
@@ -195,7 +201,7 @@ func _apply_light() -> void:
 	sun.rotation = Vector3(-asin(clampf(elevation * 0.92, -1.0, 1.0)) - 0.02, (clock - 12.0) / 24.0 * TAU * 0.8 + 0.55, 0)
 	var warm := clampf(1.0 - elevation * 2.2, 0.0, 1.0)
 	sun.light_color = Color(1.0, 0.96, 0.9).lerp(Color(1.0, 0.62, 0.34), warm)
-	sun.light_energy = day * 1.15 * dim
+	sun.light_energy = day * 1.15 * dim * _sun_factor
 	sun.visible = sun.light_energy > 0.01
 	moon.light_energy = (1.0 - day) * 0.3 * maxf(dim, 0.45) + flash * 1.6
 	moon.shadow_enabled = not sun.visible and Settings.get_value("shadow_quality") > 1

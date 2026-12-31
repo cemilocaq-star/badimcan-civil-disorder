@@ -20,7 +20,9 @@ const EN := {
 	"Server siyahısı": "Server browser", "Parametrlər": "Settings", "Personaj": "Character", "Davam et": "Resume",
 	"Tək oyna": "Play solo", "Otaqdan çıx": "Leave room", "Oyundan çıx": "Quit game", "Geri": "Back", "Menyu": "Menu",
 	"Qrafika": "Graphics", "Səs": "Audio", "İdarəetmə": "Controls", "Subtitrlər": "Subtitles", "Oyun": "Game",
-	"Saat": "Time", "Aydın": "Clear", "Buludlu": "Cloudy", "Yağışlı": "Rain", "Tufan": "Storm", "Dumanlı": "Fog",
+	"Saat": "Time", "Kopyala": "Copy", "Şəhər hazırlanır…": "Building the city…",
+	"Oyun keçən dəfə açıla bilmədi": "The game did not start last time",
+	"Bu ekranın şəklini göndərin. İndi ən yüngül qrafika ilə açılacaq.": "Send a screenshot of this. It will now open with the lightest graphics.", "Aydın": "Clear", "Buludlu": "Cloudy", "Yağışlı": "Rain", "Tufan": "Storm", "Dumanlı": "Fog",
 }
 
 static func english() -> bool:

@@ -57,10 +57,14 @@ jobs:
 
       - name: Import and test
         run: |
-          mkdir -p build/android build/windows
+          mkdir -p build/android build/android-vulkan build/windows
           touch build/.gdignore
           "$RUNNER_TEMP/godot" --headless --import
           "$RUNNER_TEMP/godot" --headless -s tests/test_weapons.gd
+          # start the real game and fail on any script error
+          timeout 300 "$RUNNER_TEMP/godot" --headless --quit-after 600 > build/start.log 2>&1
+          cat build/start.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed loading resource" build/start.log; then exit 1; fi
 
       - name: Export Android APK
         env:
@@ -72,6 +76,20 @@ jobs:
           "$RUNNER_TEMP/godot" --headless --export-release Android build/android/badimcan.apk
           test -s build/android/badimcan.apk
 
+      # Same game on the Vulkan renderer. If this one crashes on a phone and the normal
+      # APK does not, the phone's Vulkan driver is the cause.
+      - name: Export Android APK (Vulkan)
+        env:
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: /home/runner/keystore/test.keystore
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: android
+        run: |
+          cp project.godot "$RUNNER_TEMP/project.godot.keep"
+          sed -i 's|^renderer/rendering_method.mobile=.*|renderer/rendering_method.mobile="mobile"|' project.godot
+          "$RUNNER_TEMP/godot" --headless --export-release Android build/android-vulkan/badimcan-vulkan.apk
+          test -s build/android-vulkan/badimcan-vulkan.apk
+          cp "$RUNNER_TEMP/project.godot.keep" project.godot
+
       - name: Export Windows
         run: |
           "$RUNNER_TEMP/godot" --headless --export-release Windows build/windows/badimcan.exe
@@ -80,12 +98,19 @@ jobs:
       - name: Add credits
         run: |
           cp CREDITS.md build/android/
+          cp CREDITS.md build/android-vulkan/
           cp CREDITS.md build/windows/
 
       - uses: actions/upload-artifact@v7
         with:
           name: badimcan-android
           path: build/android
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: badimcan-android-vulkan
+          path: build/android-vulkan
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v7

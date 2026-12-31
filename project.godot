@@ -2,8 +2,12 @@ config_version=5
 
 [application]
 config/name="Badimcan Civil Disorder"
-run/main_scene="res://main.tscn"
+run/main_scene="res://boot.tscn"
 config/features=PackedStringArray("4.4")
+
+[debug]
+
+file_logging/enable_file_logging=true
 
 [display]
 window/size/viewport_width=1280
@@ -14,7 +18,7 @@ window/handheld/orientation=4
 
 [rendering]
 renderer/rendering_method="forward_plus"
-renderer/rendering_method.mobile="mobile"
+renderer/rendering_method.mobile="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true
 anti_aliasing/quality/msaa_3d=2
 lights_and_shadows/directional_shadow/size=4096

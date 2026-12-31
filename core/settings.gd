@@ -61,6 +61,8 @@ static func method() -> String:
 static func unsupported(key: String) -> String:
 	if key in ["gi", "ssao", "ssr", "volumetric_fog", "volumetric_light"] and method() != "forward_plus":
 		return "yalnız PC (Forward+) rendererində"
+	if key in ["soft_shadows", "depth_of_field"] and method() == "gl_compatibility":
+		return "OpenGL rendererində yoxdur"
 	return ""
 
 static func default_preset() -> int:
@@ -116,11 +118,14 @@ static func apply(tree: SceneTree) -> void:
 	view.texture_mipmap_bias = [1.6, 0.7, 0.0, -0.4][values.texture_quality]
 	view.anisotropic_filtering_level = values.anisotropy
 	var aa: int = values.antialiasing  # 0 off, 1 FXAA, 2 MSAA 2x, 3 MSAA 4x, 4 TAA, 5 MSAA 4x + FXAA
+	# OpenGL has neither FXAA nor TAA: use the nearest MSAA instead of doing nothing
+	if method() == "gl_compatibility": aa = [0, 2, 2, 3, 3, 3][aa]
 	view.msaa_3d = [0, 0, 1, 2, 0, 2][aa]
 	view.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if aa == 1 or aa == 5 else Viewport.SCREEN_SPACE_AA_DISABLED
 	view.use_taa = aa == 4 and method() == "forward_plus"
 	set_scale(tree, float(values.render_scale))
-	view.mesh_lod_threshold = [8.0, 4.0, 2.0, 1.0, 0.5][values.lod_quality]
+	# above 2.5 px thin parts such as chair legs come apart
+	view.mesh_lod_threshold = [2.5, 2.0, 1.5, 1.0, 0.5][values.lod_quality]
 	var q: int = values.shadow_quality
 	RenderingServer.directional_soft_shadow_filter_set_quality([0, 1, 2, 3, 4, 5][q])
 	RenderingServer.positional_soft_shadow_filter_set_quality([0, 1, 2, 3, 4, 5][q])

@@ -11,6 +11,14 @@ Weapon tests (after opening the project once): `godot --headless -s tests/test_w
 GitHub **Actions** builds every push to `main`. Open the latest green **Build** run and download
 `badimcan-android` (APK) or `badimcan-windows` from **Artifacts**. Both are zip files; you must be signed in to GitHub.
 
+## If it does not start
+* **Android:** the normal APK draws with OpenGL. If a start fails, the next one shows a screen saying
+  where it stopped: send a screenshot of it. `badimcan-android-vulkan` is the same game on Vulkan, for
+  comparison.
+* **PC, pressing Play does nothing or the window closes:** in the editor, change the renderer (top
+  right) from *Forward+* to *Compatibility* and try again, then send the red lines from **Output** and
+  **Debugger**, your Godot version and your graphics card.
+
 ## Contents
 Core movement and ragdoll, LAN multiplayer, city zones with NPCs and vehicles, weapon module in `weapons/`.
 Detailed models: characters with animated limbs and faces, seven NPC outfits, buildings, vehicles,
@@ -29,7 +37,8 @@ In Godot 4.4.1 on Linux without a GPU: import, weapon tests, a scripted gameplay
 interrupted, subtitles off), the same run from an exported package, and a host and client on one machine
 seeing the same walkers and conversations.
 The voices have only been checked for level and clipping, **not judged by ear**.
-**Not tested on a real phone or GPU**, so frame rate on mobile is unknown.
+**Not tested on a real phone or GPU**, so frame rate on mobile is unknown. The reported Android crash
+and PC start failure have not been reproduced; see `docs/OVERHAUL.md`.
 
 ## Regenerating assets
 Needs Python with `bpy`, `numpy` and `pillow`.
