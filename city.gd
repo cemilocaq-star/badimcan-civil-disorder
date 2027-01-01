@@ -14,6 +14,10 @@ const TRAFFIC := [
 	[150.0, 230.0, -300.0, -130.0, 12.0], [230.0, 320.0, -215.0, -45.0, 12.0], [320.0, 400.0, -300.0, 45.0, 15.0],
 	[60.0, 150.0, -215.0, -45.0, 11.0], [-300.0, -215.0, -390.0, -300.0, 12.0],
 ]
+# where the cars that can be driven wait (the street detail leaves them room)
+const CAR_SPOTS := [Vector3(6, 0, 12), Vector3(-72, 0, 12), Vector3(-72, 0, -12), Vector3(72, 0, 8), Vector3(15, 0, -66),
+		Vector3(-12, 0, 58), Vector3(108, 0, -122), Vector3(-170, 0, -130), Vector3(256, 0, -30), Vector3(52, 0, -178),
+		Vector3(336, 0, -20), Vector3(-330, 0, -52)]
 var main
 var bus: Node3D
 var spinner: Node3D
@@ -67,9 +71,7 @@ func _ready() -> void:
 		dress(self, "factory", Vector3(x, 0, -106))
 	# cars that can be driven
 	var paints := [Color(.55, .012, .012), Color(.02, .1, .45), Color(.75, .5, .02), Color(.8, .8, .82), Color(.015, .25, .12), Color(.35, .05, .45), Color(.03, .03, .04)]
-	var spots := [Vector3(6, 0, 12), Vector3(-72, 0, 12), Vector3(-72, 0, -12), Vector3(72, 0, 8), Vector3(15, 0, -66),
-		Vector3(-12, 0, 58), Vector3(108, 0, -122), Vector3(-170, 0, -130), Vector3(256, 0, -30), Vector3(52, 0, -178),
-		Vector3(336, 0, -20), Vector3(-330, 0, -52)]
+	var spots := CAR_SPOTS
 	for i in spots.size():
 		var c := A.car(paints[i % paints.size()], true)
 		c.position = spots[i]

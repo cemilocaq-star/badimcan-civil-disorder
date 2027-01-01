@@ -14,6 +14,7 @@ static func get_mat(name: String) -> Material:
 		"trim": m = A.std(Color.WHITE, 0.8, 0.0, "", "concrete_n.jpg", 0.8, 0.5)
 		"metal": m = A.std(Color.WHITE, 0.38, 0.75)
 		"gloss": m = A.std(Color.WHITE, 0.15, 0.3)
+		"lawn": m = A.std(Color.WHITE, 0.95, 0.0, "grass.jpg", "grass_n.jpg", 0.27)
 		"wood": m = A.std(Color.WHITE, 0.7, 0.0, "wood.jpg", "bark_n.jpg", 1.0, 0.4)
 		"cloth": m = A.std(Color.WHITE, 0.95, 0.0, "", "fabric_n.jpg", 4.0)
 		"roof": m = A.std(Color.WHITE, 0.95, 0.0, "concrete.jpg", "concrete_n.jpg", 0.25)

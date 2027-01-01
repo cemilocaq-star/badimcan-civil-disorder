@@ -7,6 +7,7 @@ const L = preload("res://world/layout.gd")
 const Surface = preload("res://world/surface.gd")
 const Buildings = preload("res://world/buildings.gd")
 const Mesher = preload("res://world/mesher.gd")
+const Streets = preload("res://world/streets.gd")
 const Interiors = preload("res://world/interiors.gd")
 const Settings = preload("res://core/settings.gd")
 const CELL := 96.0
@@ -20,6 +21,7 @@ var alley_spots: Array[Vector3] = []
 var wall_spots: Array = []  # {pos, normal} flat walls at street level
 var lights: Array[OmniLight3D] = []
 var interiors: Node3D
+var streets                 # street level detail, see world/streets.gd
 var ground_mat: ShaderMaterial
 var water_mat: ShaderMaterial
 var _props := {}            # [cell, name] -> Array[Transform3D]
@@ -61,6 +63,8 @@ func _ready() -> void:
 	_street_furniture()
 	_districts()
 	_landmarks()
+	streets = Streets.new()
+	streets.build(self)
 	_commit()
 	for i in 16:
 		var l := OmniLight3D.new()
