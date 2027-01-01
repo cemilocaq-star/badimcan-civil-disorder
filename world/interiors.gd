@@ -912,7 +912,9 @@ func net_request(peer: int, method: String, args: Array) -> void:
 		var flat := Vector2(body.position.x - at.x, body.position.z - at.z)
 		if flat.length() > 3.0 or body.pose != 0: return
 		for p: Node3D in get_tree().get_nodes_in_group("player"):
-			if p != body and p.position.distance_to(at) < 0.9: return
+			# only somebody already sitting there has the chair; people walking past do not
+			# (the chair they chose, not where their body is yet)
+			if p != body and p.pose == 1 and p.seat.distance_to(at + Vector3(0, 0.3, 0)) < 0.9: return
 		var seat_at := at + Vector3(0, 0.3, 0)
 		var yaw: float = seats[args[1]].yaw + e.face * PI / 2.0
 		var exit: Vector3 = xf * seats[args[1]].exit
