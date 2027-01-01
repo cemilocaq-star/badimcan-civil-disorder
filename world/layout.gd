@@ -90,6 +90,9 @@ static func buildings() -> Array:
 		var r := Rect2(spec.x - spec.w / 2, spec.z - spec.d / 2, spec.w, spec.d)
 		if _overlaps_entry(r.grow(1.0)): return
 		spec["seed"] = rng.randi()
+		# nothing stands on a road (the number above is drawn first, so other buildings keep theirs)
+		for road in ROADS:
+			if road_rect(road).intersects(r.grow(-0.05)): return
 		out.append(spec)
 	# buildings lined up along the edges of a block, facing the streets
 	var perimeter := func(block: Rect2, kinds: Array, floors: Vector2i, width: Vector2, depth: float, gap: float, sides: Array) -> void:

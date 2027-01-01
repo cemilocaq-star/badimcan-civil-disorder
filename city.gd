@@ -68,7 +68,7 @@ func _ready() -> void:
 	# cars that can be driven
 	var paints := [Color(.55, .012, .012), Color(.02, .1, .45), Color(.75, .5, .02), Color(.8, .8, .82), Color(.015, .25, .12), Color(.35, .05, .45), Color(.03, .03, .04)]
 	var spots := [Vector3(6, 0, 12), Vector3(-72, 0, 12), Vector3(-72, 0, -12), Vector3(72, 0, 8), Vector3(15, 0, -66),
-		Vector3(-12, 0, 56), Vector3(108, 0, -122), Vector3(-184, 0, -122), Vector3(256, 0, -30), Vector3(52, 0, -178),
+		Vector3(-12, 0, 58), Vector3(108, 0, -122), Vector3(-170, 0, -130), Vector3(256, 0, -30), Vector3(52, 0, -178),
 		Vector3(336, 0, -20), Vector3(-330, 0, -52)]
 	for i in spots.size():
 		var c := A.car(paints[i % paints.size()], true)

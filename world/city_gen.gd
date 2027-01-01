@@ -621,10 +621,18 @@ func _street_furniture() -> void:
 			var pos := Vector3(at, 0, off) if horizontal else Vector3(off, 0, at)
 			var flat := Vector2(pos.x, pos.z)
 			var bus_loop := absf(pos.x) < 66.0 and absf(pos.z) < 52.0
-			if _clear_of_roads(flat, r) and not bus_loop:
+			# never in a lane that traffic drives along
+			if _clear_of_roads(flat, r) and not bus_loop and not _driven(horizontal, line, at):
 				prop("car_lod", pos, (PI / 2 if horizontal else 0.0) + (PI if side < 0 else 0.0), 1.0, false)
 				_solid(pos + Vector3(0, 0.7, 0), Vector3(2.5, 1.4, 5.0), Basis(Vector3.UP, PI / 2 if horizontal else 0.0))
 			at += rng.randf_range(16.0, 44.0)
+
+func _driven(horizontal: bool, line: float, at: float) -> bool:
+	for loop in load("res://city.gd").TRAFFIC:
+		var along := [loop[0], loop[1]] if horizontal else [loop[2], loop[3]]
+		var edges := [loop[2], loop[3]] if horizontal else [loop[0], loop[1]]
+		if line in edges and at > along[0] - 4.0 and at < along[1] + 4.0: return true
+	return false
 
 # ------------------------------------------------------------------ districts
 
