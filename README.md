@@ -5,7 +5,12 @@ Eggplant open-world physics comedy game, Godot 4.4+.
 ## Run
 Import `project.godot` in Godot 4.4 or newer and press Play.
 
-Weapon tests (after opening the project once): `godot --headless -s tests/test_weapons.gd`
+Tests (after opening the project once):
+
+* `godot --headless -s tests/test_weapons.gd`
+* `godot --headless -s tests/test_english.gd` — lists any screen text left untranslated in English
+* `python3 tools/net_test.py 8 lan` (or `relay`, which needs `pip install websockets`) — that many copies of
+  the game on one machine join, move, shop, sit and play a round
 
 ## Download a build
 GitHub **Actions** builds every push to `main`. Open the latest green **Build** run and download

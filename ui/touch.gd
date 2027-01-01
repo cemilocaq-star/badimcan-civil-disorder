@@ -33,6 +33,8 @@ var _knob := Vector2.ZERO
 var _look_id := -1
 var _held := {}          # finger -> button id
 var _bar: HBoxContainer
+var _hint: Label
+var _done: Button
 
 func _ready() -> void:
 	layer = 6
@@ -48,10 +50,12 @@ func _ready() -> void:
 	_bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_bar.offset_top = 10
-	_bar.add_child(T.label(Loc.t("Düyməni sürüşdürün"), 16, T.TEXT, 800))
+	_hint = T.label("", 16, T.TEXT, 800)
+	_bar.add_child(_hint)
 	_bar.add_child(T.button("−", _resize.bind(-0.1)))
 	_bar.add_child(T.button("+", _resize.bind(0.1)))
-	_bar.add_child(T.button(Loc.t("Hazırdır"), edit.bind(false), true))
+	_done = T.button("", edit.bind(false), true)
+	_bar.add_child(_done)
 
 func enabled() -> bool:
 	return main.touch_controls()
@@ -59,6 +63,8 @@ func enabled() -> bool:
 func edit(on: bool) -> void:
 	editing = on
 	_bar.visible = on
+	_hint.text = Loc.t("Düyməni sürüşdürün")
+	_done.text = Loc.t("Hazırdır")
 	selected = ""
 	_release_all()
 	main.set_menu(on)
@@ -198,7 +204,7 @@ func _draw_pad() -> void:
 		var r: float = p[1]
 		pad.draw_circle(p[0], r, Color(T.PURPLE if down else T.INK, (0.75 if down else 0.42) * alpha))
 		pad.draw_arc(p[0], r, 0.0, TAU, 40, Color(T.ACCENT if (editing and id == selected) else Color.WHITE, 0.8 * alpha), 2.0, true)
-		var text: String = BUTTONS[id][0]
+		var text: String = Loc.t(BUTTONS[id][0])
 		var px := int(r * (0.9 if text.length() < 2 else 0.36))
 		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
 		pad.draw_string(font, p[0] + Vector2(-w / 2.0, px * 0.36), text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, Color(1, 1, 1, alpha))

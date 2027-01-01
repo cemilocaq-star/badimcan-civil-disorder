@@ -1,4 +1,5 @@
 extends Node
+const Loc = preload("res://core/loc.gd")
 const D = preload("res://weapons/data.gd")
 const M = preload("res://weapons/model.gd")
 const MEMES := ["BRUH", "OOF!", "STONKS", "DOLMA?!"]
@@ -82,7 +83,7 @@ func select() -> void:
 	if main.net.client: set_weapon.rpc_id(1, current, skin)
 	else: show_weapon(main.player, current, skin)
 	if current >= 0:
-		changed.emit("%s | %s (%s)" % [D.WEAPONS[current].name, D.SKINS[skin][0], D.RARITY[D.SKINS[skin][3]][0]])
+		changed.emit("%s | %s (%s)" % [Loc.t(D.WEAPONS[current].name), Loc.t(D.SKINS[skin][0]), Loc.t(D.RARITY[D.SKINS[skin][3]][0])])
 	else:
 		changed.emit("")
 
@@ -246,7 +247,7 @@ func scored(peer: int) -> void:
 
 func net_event(method: String, args: Array) -> void:
 	if method == "won":
-		changed.emit("Yeni skin: %s (%s)" % [D.SKINS[args[1]][0], D.RARITY[D.SKINS[args[1]][3]][0]])
+		changed.emit("%s %s (%s)" % [Loc.t("Yeni skin:"), Loc.t(D.SKINS[args[1]][0]), Loc.t(D.RARITY[D.SKINS[args[1]][3]][0])])
 
 func net_player_left(peer: int) -> void:
 	hits.erase(peer)

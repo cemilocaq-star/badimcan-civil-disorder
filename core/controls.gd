@@ -1,6 +1,7 @@
 extends RefCounted
 # Keyboard, mouse and gamepad bindings. Every action is remappable; the choice is saved in settings.
 const Settings = preload("res://core/settings.gd")
+const Loc = preload("res://core/loc.gd")
 
 # action -> [label, default key, default mouse button, default gamepad button]
 const ACTIONS := {
@@ -74,9 +75,9 @@ static func key_name(action: String) -> String:
 	if b[0] > 0:
 		var code: int = DisplayServer.keyboard_get_label_from_physical(b[0]) if DisplayServer.get_name() != "headless" else b[0]
 		return OS.get_keycode_string(code)
-	if b[1] > 0: return "Siçan %d" % b[1]
+	if b[1] > 0: return "%s %d" % [Loc.t("Siçan"), b[1]]
 	return "-"
 
 static func pad_name(button: int) -> String:
 	var names := ["A", "B", "X", "Y", "Back", "Guide", "Start", "L3", "R3", "LB", "RB", "D-yuxarı", "D-aşağı", "D-sol", "D-sağ"]
-	return names[button] if button >= 0 and button < names.size() else "-"
+	return Loc.t(names[button]) if button >= 0 and button < names.size() else "-"

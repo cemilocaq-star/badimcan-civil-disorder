@@ -61,6 +61,7 @@ jobs:
           touch build/.gdignore
           "$RUNNER_TEMP/godot" --headless --import
           "$RUNNER_TEMP/godot" --headless -s tests/test_weapons.gd
+          timeout 300 "$RUNNER_TEMP/godot" --headless -s tests/test_english.gd
           # start the real game and fail on any script error
           timeout 300 "$RUNNER_TEMP/godot" --headless --quit-after 600 > build/start.log 2>&1
           cat build/start.log

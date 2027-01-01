@@ -242,7 +242,7 @@ func _process(dt: float) -> void:
 	name_label.text = Profile.get_data().name
 	money_label.text = "%d ₼" % int(main.economy.mine.money)
 	var clock: float = main.world.clock
-	place_label.text = "%s  •  %02d:%02d  •  %s" % [L.district_at(main.player.position), int(clock), int(fmod(clock, 1.0) * 6) * 10, Loc.t(Day.NAMES[main.world.weather])]
+	place_label.text = "%s  •  %02d:%02d  •  %s" % [Loc.t(L.district_at(main.player.position)), int(clock), int(fmod(clock, 1.0) * 6) * 10, Loc.t(Day.NAMES[main.world.weather])]
 	if net.status == "connected" and net.in_session():
 		var code: String = net.room.get("code", "")
 		net_label.text = "%s%d/%d%s" % [(code + "  •  ") if code != "" else "", net.players.size(), net.room.get("max", 8), "  •  %d ms" % net.ping_ms if net.client else "  •  host"]

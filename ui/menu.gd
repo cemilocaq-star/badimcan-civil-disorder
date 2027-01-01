@@ -334,7 +334,7 @@ func _page_create() -> void:
 	_head("Otaq yarat")
 	var online: bool = _relay_note()
 	if not online: _draft.lan = true
-	if _draft.name == "": _draft.name = Profile.get_data().name + " — otaq"
+	if _draft.name == "": _draft.name = Profile.get_data().name + " — " + Loc.t("otaq")
 	_row("Otağın adı", _edit(_draft.name, "Ad", func(t): _draft.name = t))
 	var sizes: Array = main.net.SIZES
 	_row("Oyunçu sayı", _options(sizes, sizes.find(_draft.max), func(i): _draft.max = sizes[i]))
@@ -444,7 +444,7 @@ func _page_lobby() -> void:
 		row.add_child(T.label(code, 30, T.ACCENT, 900))
 	else:
 		_note("LAN otağı: eyni şəbəkədəki oyunçular onu Server siyahısında görür.")
-	_sub("Oyunçular  %d/%d" % [net.players.size(), net.room.get("max", 8)])
+	_sub("%s  %d/%d" % [Loc.t("Oyunçular"), net.players.size(), net.room.get("max", 8)])
 	for id in net.players:
 		var p: Dictionary = net.players[id]
 		var row := HBoxContainer.new()
@@ -610,7 +610,7 @@ func _page_character() -> void:
 		var colors := HFlowContainer.new()
 		colors.add_theme_constant_override("h_separation", 6)
 		for hex in SKIN_COLORS:
-			var b := T.button("●" if hex != "" else Loc.t("Adi"), _wear.bind(0, hex))
+			var b := T.button("●" if hex != "" else Loc.t("Standart"), _wear.bind(0, hex))
 			if hex != "": b.add_theme_color_override("font_color", Color(hex).lightened(0.2))
 			colors.add_child(b)
 		body.add_child(colors)
