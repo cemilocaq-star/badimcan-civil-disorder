@@ -909,6 +909,9 @@ func _commit() -> void:
 		if m: _main_nodes.append(m)
 		var n: MeshInstance3D = cell.near.commit(cell.node, false, 120.0)
 		if n: _detail_nodes.append(n)
+		# the vertex lists are in the meshes now; keeping a second copy costs a phone a lot of memory
+		cell.main.surfaces.clear()
+		cell.near.surfaces.clear()
 	_commit_props()
 
 func apply_quality() -> void:
