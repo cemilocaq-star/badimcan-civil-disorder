@@ -7,7 +7,7 @@ const Controls = preload("res://core/controls.gd")
 const Loc = preload("res://core/loc.gd")
 const D = preload("res://weapons/data.gd")
 const Veg = preload("res://characters/veg.gd")
-const SKIN_COLORS := ["", "7b2ff7", "d8341f", "2f9e3a", "ee7b16", "1c9ed6", "e63b7a", "f4dc2a"]
+const SKIN_COLORS := Profile.SKIN_COLORS
 
 var main
 var is_open := false
@@ -31,6 +31,7 @@ var _draft := {"name": "", "max": 8, "private": false, "password": "", "mode": 0
 var _quick := 0.0             # waiting for the room list to quick-join
 var _shop_note := ""
 var _spin: Node3D             # the character preview turns
+var _back_frame := -1
 
 const LABELS := {
 	"texture_quality": ["Tekstura keyfiyyəti", ["Aşağı", "Orta", "Yüksək", "Ultra"]],
@@ -138,11 +139,20 @@ func close() -> void:
 	main.set_menu(false)
 	Settings.save()
 
+# Esc or the Android back button: close whatever is on top. Both can arrive for one press.
+func back() -> void:
+	if _back_frame == Engine.get_process_frames(): return
+	_back_frame = Engine.get_process_frames()
+	if main.games.kind != "": main.games.stop()
+	elif main.touch.editing: main.touch.edit(false)
+	else: toggle()
+
 func toggle() -> void:
 	if is_open: close()
 	else: open("lobby" if main.net.in_session() else "home")
 
 func show_page(which: String) -> void:
+	var keep := scroll.scroll_vertical if which == page else 0
 	if which != page: _shop_note = ""
 	page = which
 	_spin = null
@@ -152,7 +162,7 @@ func show_page(which: String) -> void:
 	for c in side.get_children() + body.get_children():
 		c.get_parent().remove_child(c)
 		c.queue_free()
-	scroll.scroll_vertical = 0
+	scroll.set_deferred("scroll_vertical", keep)
 	main.net.lan.search(which in ["browser", "play"])
 	_build_side()
 	body_panel.visible = which != "home"
@@ -346,7 +356,7 @@ func _page_create() -> void:
 	link.set_item_disabled(0, not online)
 	_row("Bağlantı", link)
 	_actions([["Yarat", _create, true]])
-	_note("Sınaqdan keçirilən say yekun hesabatda yazılıb; 12 və 16 nəfərlik otaqlar zəif telefonda ağır ola bilər.")
+	_note("12 və 16 nəfərlik otaqlar zəif telefonda ağır ola bilər.")
 
 func _create() -> void:
 	if _draft.lan:
@@ -631,9 +641,7 @@ func _wear(index: int, skin: String) -> void:
 	me.character_colors = {"skin": skin} if skin != "" else {}
 	Profile.save()
 	main.net.change_look()
-	var keep := scroll.scroll_vertical
 	show_page("character")
-	scroll.set_deferred("scroll_vertical", keep)
 
 # a small window with the chosen character turning round
 func _preview(index: int, colors: Dictionary) -> Control:
@@ -838,8 +846,7 @@ func _input(e: InputEvent) -> void:
 	if _listening.is_empty():
 		if e.is_action_pressed("menu") or (e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_BACK):
 			get_viewport().set_input_as_handled()
-			if main.touch.editing: main.touch.edit(false)
-			else: toggle()
+			back()
 		return
 	var action: String = _listening[0]
 	var slot: int = _listening[1]
@@ -855,13 +862,13 @@ func _input(e: InputEvent) -> void:
 		Controls.rebind(action, 2, e.button_index)
 	if done:
 		get_viewport().set_input_as_handled()
-		var at := scroll.scroll_vertical
 		show_page("settings")
-		scroll.set_deferred("scroll_vertical", at)
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		toggle()
+		# on the first screen there is nothing to go back to: leave the game
+		if main.games.kind == "" and not main.touch.editing and is_open and at_title and page == "home": _quit()
+		else: back()
 
 func _process(dt: float) -> void:
 	if is_instance_valid(_spin): _spin.rotation.y += dt * 0.8

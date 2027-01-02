@@ -8,6 +8,7 @@ Import `project.godot` in Godot 4.4 or newer and press Play.
 Tests (after opening the project once):
 
 * `godot --headless -s tests/test_weapons.gd`
+* `godot --headless --fixed-fps 60 -s tests/test_rules.gd` — money, identity, chair, knock-down and path rules
 * `godot --headless -s tests/test_english.gd` — lists any screen text left untranslated in English
 * `python3 tools/net_test.py 8 lan` (or `relay`, which needs `pip install websockets`) — that many copies of
   the game on one machine join, move, shop, sit and play a round
@@ -49,13 +50,13 @@ dialogue settings are in the menu. Words and conversations live in `tools/voice/
 chooses what is said and every player hears the same conversation.
 
 ## Tested
-In Godot 4.4.1 on Linux without a GPU: import, weapon tests, a scripted gameplay run
-(drive, ragdoll, all weapons, night) and host/join between two local instances. Townsfolk: a scripted run (walking, talking, being
-interrupted, subtitles off), the same run from an exported package, and a host and client on one machine
-seeing the same walkers and conversations.
-The voices have only been checked for level and clipping, **not judged by ear**.
-**Not tested on a real phone or GPU**, so frame rate on mobile is unknown. The reported Android crash
-and PC start failure have not been reproduced; see `docs/OVERHAUL.md`.
+In Godot 4.4.1 on Linux without a GPU (2 January 2027): import, the weapon, rule and English tests, and
+`tools/net_test.py` with 4, 8, 12 and 16 copies of the game on **one machine**, direct and through the
+relay. That checks the rules, not a real network: no internet latency or packet loss, and no phones.
+CI runs the three test files and the 4-player session.
+Sounds and voices have only been checked for level and clipping, **not judged by ear**.
+**Not tested on a real phone, on Windows or on a GPU**, so frame rate is unknown. The reported Android
+crash and PC start failure have not been reproduced; see `docs/OVERHAUL.md`.
 
 ## Regenerating assets
 Needs Python with `bpy`, `numpy` and `pillow`.

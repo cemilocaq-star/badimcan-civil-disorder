@@ -66,6 +66,11 @@ func stop_match() -> void:
 	_clear()
 	_tell()
 
+# we left the room: forget its round, nobody is paid
+func abandon() -> void:
+	_clear()
+	_panel.visible = false
+
 func _clear() -> void:
 	mode = FREE
 	left = 0.0

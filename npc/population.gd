@@ -5,6 +5,7 @@ extends Node
 # Speech is in the BADIMCAN language: audio and optional subtitles, never floating text.
 
 var main
+const L = preload("res://world/layout.gd")
 const V = preload("res://characters/veg.gd")
 const Interiors = preload("res://world/interiors.gd")
 const Rides = preload("res://city.gd")
@@ -46,8 +47,13 @@ const STAFF := {"weapons": "Mexanik", "market": "Bağban", "clothes": "Rəssam",
 	"arcade": "Tələbə", "bowling": "İdmançı", "mall": "İşadamı", "police": "Polis", "garage": "Mexanik",
 	"office": "İşadamı", "hotel": "Poçtalyon"}
 enum {WALK, STAND, SIT, RIDE}
+const HIT_LAYER := 2       # seen by shots, not by players, cameras or the world
+const DOWN_SECONDS := 3.0
+const KERBSIDE := 0.9        # how far past a door townsfolk walk, short of the parked cars
+const SAFE_SECONDS := 5.0
 
 var npcs: Array = []
+var _bends := {}              # loop -> per direction, how far to step off its line every half metre
 var errands: Array = []       # people with somewhere to be
 var groups: Array = []
 var lines := {}               # conversation id -> data
@@ -79,11 +85,15 @@ class Npc:
 	var cooldown := 0.0       # until the next reaction
 	var seated := false
 	var walking := false
+	var down := 0.0           # seconds left lying on the pavement after being hit
+	var safe := 0.0           # cannot be knocked over again for this long
+	var catching := false     # walking back to where the day says they should be
 	var pace := 0             # steps taken, for the sound of feet
 	var indoors := false
 	var wide := 0.5           # widest body radius
 	var group := -1
 	var loop: Array = []      # walkers only
+	var bend := Vector3.ZERO  # walkers: stepping round something on the pavement
 	var phase := 0.0
 	var direction := 1.0
 	var side := Vector3.ZERO  # stepped aside to let somebody through
@@ -140,6 +150,7 @@ func _build() -> void:
 			index += 1
 		groups.append(group)
 	for loop in LOOPS:
+		_bends[loop] = [_bend(space, loop, 1.0), _bend(space, loop, -1.0)]
 		var count: int = loop[4]
 		for k in count:
 			var n := _person(index, rng)
@@ -148,6 +159,7 @@ func _build() -> void:
 			n.direction = 1.0 if k % 2 == 0 else -1.0
 			n.phase = float(k) / count
 			n.walking = true
+			_body(n, HIT_LAYER)
 			index += 1
 	index = _staff(index, rng)
 	index = _visitors(index, rng)
@@ -174,6 +186,57 @@ func _width(index: int) -> float:
 	var wide := 0.0
 	for point in V.SPECIES[V.pick(index)[0]][1]: wide = maxf(wide, point[1])
 	return wide
+
+# ------------------------------------------------------------------ the walkers' line
+
+# the point s metres round a loop and the way the line runs there
+static func on_loop(loop: Array, s: float) -> Array:
+	var w: float = loop[2] - loop[0]
+	var h: float = loop[3] - loop[1]
+	s = fposmod(s, 2.0 * (w + h))
+	if s < w: return [Vector3(loop[0] + s, 0, loop[1]), Vector3.RIGHT]
+	if s < w + h: return [Vector3(loop[2], 0, loop[1] + s - w), Vector3.BACK]
+	if s < 2.0 * w + h: return [Vector3(loop[2] - (s - w - h), 0, loop[3]), Vector3.LEFT]
+	return [Vector3(loop[0], 0, loop[3] - (s - 2.0 * w - h)), Vector3.FORWARD]
+
+# For each half metre: the smallest sideways step that keeps a body out of anything solid.
+# Every machine builds the same city, so every machine gets the same line.
+func _bend(space: PhysicsDirectSpaceState3D, loop: Array, direction: float) -> PackedFloat32Array:
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.4
+	capsule.height = 1.7
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = capsule
+	q.collision_mask = 1
+	var out := PackedFloat32Array()
+	var last := 0.0
+	var steps := int(4.0 * (loop[2] - loop[0] + loop[3] - loop[1]))
+	for i in steps:
+		var here := on_loop(loop, i * 0.5)
+		var ahead: Vector3 = here[1]
+		var normal := ahead.cross(Vector3.UP)
+		var lane: Vector3 = here[0] + normal * 0.45 * direction
+		var best := 0.0
+		var cost := INF
+		for k in range(-12, 13):
+			var step := k * 0.3
+			var score := absf(step) + absf(step - last) * 2.0
+			if score >= cost: continue
+			var at := lane + normal * step
+			if step != 0.0 and _on_road(at, ahead): continue
+			q.transform = Transform3D(Basis(), at + Vector3.UP * 1.15)
+			if space.intersect_shape(q, 4).any(func(x): return x.collider is StaticBody3D or x.collider is AnimatableBody3D): continue
+			best = step
+			cost = score
+		out.append(best)
+		last = best
+	return out
+
+# walking along a road, not just crossing it
+static func _on_road(at: Vector3, ahead: Vector3) -> bool:
+	for road in L.ROADS:
+		if (road[1] == road[3]) == (absf(ahead.x) > 0.5) and L.road_rect(road).has_point(Vector2(at.x, at.z)): return true
+	return false
 
 # ------------------------------------------------------------------ work, shopping, the bus
 
@@ -202,6 +265,7 @@ func _slim(index: int, rng: RandomNumberGenerator) -> Npc:
 	var n := _person(index, rng)
 	n.voice = "abc"[index % 3] + str(index % 2)
 	n.set_meta("index", index)
+	_body(n, HIT_LAYER)
 	return n
 
 # the way from the pavement to a place inside, then what to do there
@@ -244,7 +308,7 @@ func _visitors(index: int, rng: RandomNumberGenerator) -> int:
 			# spread people over the room
 			seats[key] = which + 3 if visit[2] == "sit" else which + 1
 			var side := 1.0 if (which + k) % 2 == 0 else -1.0
-			var pavement: Vector3 = plan.door_out + out * 1.3
+			var pavement: Vector3 = plan.door_out + out * KERBSIDE
 			var start: Vector3 = pavement + along * side * rng.randf_range(7.0, 11.0)
 			var end: Vector3 = pavement - along * side * rng.randf_range(7.0, 11.0)
 			var route := Route.new(start)
@@ -266,7 +330,7 @@ func _bus_riders(index: int, rng: RandomNumberGenerator) -> int:
 		var from: int = trip[0]
 		var to := 1 - from
 		for k in trip[3]:
-			var home: Vector3 = STOP_WAIT[from] + Vector3((9.0 + k * 3.0) * (1.0 if from == 0 else -1.0), 0, 0)
+			var home: Vector3 = STOP_WAIT[from] + Vector3((9.0 + k * 3.0) * (1.0 if from == 0 else -1.0), 0, -2.0 if from == 0 else 2.0)
 			var route := Route.new(home)
 			route.wait(3.0 + k * 2.0, 0.0)
 			var waiting: Vector3 = STOP_WAIT[from] + Vector3((k - 1) * 0.9, 0, 0)
@@ -282,7 +346,7 @@ func _bus_riders(index: int, rng: RandomNumberGenerator) -> int:
 			route.wait(2.5, face_road)   # let the bus leave before crossing
 			var plan: Dictionary = Interiors.plan(trip[1])
 			var out: Vector3 = (plan.door_out - plan.door_in).normalized()
-			var corner := Vector3(STOP_WAIT[to].x, 0, plan.door_out.z + out.z * 1.3)
+			var corner := Vector3(STOP_WAIT[to].x, 0, plan.door_out.z + out.z * KERBSIDE)
 			route.walk(corner)
 			route.walk(Vector3(plan.door_out.x, 0, corner.z))
 			_inside(route, trip[1], trip[2], 4 + k, rng)
@@ -309,6 +373,7 @@ func _run_errands(dt: float) -> void:
 	var time: float = main.world.time
 	for errand in errands:
 		var n: Npc = errand.npc
+		if n.down > 0.0: continue
 		var t: float = fposmod(time + errand.offset, errand.cycle)
 		var legs: Array = errand.legs
 		var i: int = errand.get("leg", 0)
@@ -320,19 +385,54 @@ func _run_errands(dt: float) -> void:
 		n.walking = mode == WALK
 		n.seated = mode == SIT or mode == RIDE
 		var yaw: float = leg[4]
+		if mode == SIT and i > 0 and _taken_by_player(leg[2]):
+			# a player got there first: stand beside the chair instead
+			n.seated = false
+			n.node.position = legs[i - 1][2]
+			n.node.rotation.y = n.yaw
+			continue
 		if mode == RIDE:
 			var bus: Transform3D = Rides.bus_transform(time)
 			n.node.position = bus * (leg[2] as Vector3)
+			n.catching = false
 			n.yaw = bus.basis.get_euler().y
 		else:
 			var k: float = clampf((t - leg[0]) / maxf(leg[1] - leg[0], 0.001), 0.0, 1.0)
-			n.node.position = (leg[2] as Vector3).lerp(leg[3], k)
+			_place_npc(n, (leg[2] as Vector3).lerp(leg[3], k), dt)
 			# turn to somebody who got their attention, otherwise face the way of the errand
 			if mode == STAND and n.turn_to != Vector3.INF and n.turn_to.distance_to(n.node.position) < 4.0:
 				var d := n.turn_to - n.node.position
 				yaw = atan2(d.x, d.z)
 			n.yaw = lerp_angle(n.yaw, yaw, minf(1.0, dt * 9.0) if dt > 0.0 else 1.0)
 		n.node.rotation.y = n.yaw
+
+# host: a shot reached somebody. False if they are sitting, riding or only just got up.
+func knock(body: Node) -> bool:
+	var i: int = body.get_meta("npc", -1)
+	if main.net.client or i < 0 or i >= npcs.size() or npcs[i].safe > 0.0 or npcs[i].seated: return false
+	main.net.event("People", "knocked", [i])
+	return true
+
+func _fall(i: int) -> void:
+	if i < 0 or i >= npcs.size(): return
+	var n: Npc = npcs[i]
+	n.down = DOWN_SECONDS
+	n.safe = SAFE_SECONDS
+	n.catching = true
+	react(n, "hit", "surprise")
+
+# where the timetable puts somebody; whoever was knocked down hurries back there
+func _place_npc(n: Npc, at: Vector3, dt: float) -> void:
+	if n.catching:
+		n.node.position = n.node.position.move_toward(at, WALK_SPEED * 3.0 * dt)
+		n.catching = n.node.position.distance_to(at) > 0.05
+	else:
+		n.node.position = at
+
+func _taken_by_player(seat: Vector3) -> bool:
+	for p in _players():
+		if p.pose == 1 and Vector2(p.position.x - seat.x, p.position.z - seat.z).length() < 0.9: return true
+	return false
 
 # is somebody sitting on this chair?
 func sitting_at(at: Vector3) -> bool:
@@ -376,8 +476,11 @@ class Route:
 		t = end
 
 # standing people can be bumped into; a CharacterBody does not pull the camera forward
-func _body(n: Npc) -> void:
+func _body(n: Npc, layer := 1) -> void:
 	var body := CharacterBody3D.new()
+	body.collision_layer = layer
+	body.collision_mask = 0
+	body.set_meta("npc", npcs.find(n))
 	var shape := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
 	capsule.radius = 0.45
@@ -424,6 +527,12 @@ func _process(dt: float) -> void:
 			n.said += dt * n.audio.pitch_scale
 			if n.said > n.length: n.said = -1.0
 		if far < 45.0 * 45.0: _animate(n, dt)
+		n.safe -= dt
+		if n.down > 0.0:
+			n.down -= dt
+			# flat on their back, or upright again
+			n.lift.rotation = Vector3(-PI / 2, 0, 0) if n.down > 0.0 else Vector3.ZERO
+			n.lift.position = Vector3(0, 0.45, 0.8) if n.down > 0.0 else Vector3(0, 0.415, 0)
 	_think -= dt
 	if _think <= 0.0:
 		_think = 0.25
@@ -434,28 +543,19 @@ func _walk(dt: float) -> void:
 	var time: float = main.world.time
 	var players := _players()
 	for n: Npc in npcs:
-		if n.loop.is_empty(): continue
-		var w: float = n.loop[2] - n.loop[0]
-		var h: float = n.loop[3] - n.loop[1]
-		var round := 2.0 * (w + h)
-		var s := fposmod(n.direction * time * WALK_SPEED + n.phase * round, round)
-		var at: Vector3
-		var ahead: Vector3
-		if s < w:
-			at = Vector3(n.loop[0] + s, 0, n.loop[1])
-			ahead = Vector3.RIGHT
-		elif s < w + h:
-			at = Vector3(n.loop[2], 0, n.loop[1] + s - w)
-			ahead = Vector3.BACK
-		elif s < 2.0 * w + h:
-			at = Vector3(n.loop[2] - (s - w - h), 0, n.loop[3])
-			ahead = Vector3.LEFT
-		else:
-			at = Vector3(n.loop[0], 0, n.loop[3] - (s - 2.0 * w - h))
-			ahead = Vector3.FORWARD
+		if n.loop.is_empty() or n.down > 0.0: continue
+		var round: float = 2.0 * (n.loop[2] - n.loop[0] + n.loop[3] - n.loop[1])
+		var along := fposmod(n.direction * time * WALK_SPEED + n.phase * round, round)
+		var here := on_loop(n.loop, along)
+		var at: Vector3 = here[0]
+		var ahead: Vector3 = here[1]
+		var line: PackedFloat32Array = _bends[n.loop][0 if n.direction > 0.0 else 1]
+		var step: float = line[int(along * 2.0) % line.size()]
+		var bend := ahead.cross(Vector3.UP) * step
+		n.bend = n.bend.lerp(bend, minf(1.0, dt * 8.0)) if dt > 0.0 else bend
 		ahead *= n.direction
 		# the two directions keep to their own side
-		at += ahead.cross(Vector3.UP) * 0.45
+		at += ahead.cross(Vector3.UP) * 0.45 + n.bend
 		var want := Vector3.ZERO
 		for p in players:
 			var away: Vector3 = at + n.side - p.global_position
@@ -463,7 +563,7 @@ func _walk(dt: float) -> void:
 			if away.length() < 1.5:
 				want = ahead.cross(Vector3.UP) * (1.1 if away.dot(ahead.cross(Vector3.UP)) >= 0.0 else -1.1)
 		n.side = n.side.lerp(want, minf(1.0, dt * 4.0))
-		n.node.position = at + n.side
+		_place_npc(n, at + n.side, dt)
 		n.yaw = lerp_angle(n.yaw, atan2(ahead.x, ahead.z), minf(1.0, dt * 8.0) if dt > 0.0 else 1.0)
 		n.node.rotation.y = n.yaw
 
@@ -741,5 +841,6 @@ func _cut(index: int) -> void:
 	_end(g)
 
 func net_event(method: String, args: Array) -> void:
-	if method == "talk" and args.size() == 2: _start(int(args[0]), str(args[1]))
+	if method == "knocked" and args.size() == 1: _fall(int(args[0]))
+	elif method == "talk" and args.size() == 2: _start(int(args[0]), str(args[1]))
 	elif method == "cut" and args.size() == 1: _cut(int(args[0]))

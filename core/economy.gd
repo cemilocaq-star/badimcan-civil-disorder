@@ -19,6 +19,7 @@ const BOOST_SECONDS := 25.0
 const Interiors = preload("res://world/interiors.gd")
 const GAME_REWARD_MAX := 40
 const GAME_COOLDOWN := 30.0
+const IDENTITIES := 2000      # most players a host remembers
 
 static var dir := "user://"
 
@@ -26,7 +27,7 @@ var main
 var mine := {}           # what the local player sees
 var _wallets := {}       # host: pid -> wallet
 var _tokens := {}        # host: pid -> identity token
-var _paid := {}          # host: peer -> last mini-game payout time
+var _paid := {}          # host: player id -> last mini-game payout time (survives rejoining)
 var _clock := 0.0
 var _last_buy := {}      # host: peer -> time
 
@@ -54,11 +55,22 @@ static func _write(path: String, data: Dictionary) -> void:
 
 # a returning player id must present the same token as the first time
 func check_token(pid: String, token: String) -> bool:
-	if token.length() < 32: return false
+	if token.length() != 64 or not token.is_valid_hex_number(): return false
 	if _tokens.has(pid): return _tokens[pid] == token
+	if _tokens.size() >= IDENTITIES: _forget_one()
 	_tokens[pid] = token
 	_write(dir + "server_tokens.json", _tokens)
 	return true
+
+# the list is full: drop the oldest player who never earned or bought anything, else the oldest
+func _forget_one() -> void:
+	var gone: String = _tokens.keys()[0]
+	for pid in _tokens:
+		if not _wallets.has(pid) or JSON.stringify(_wallets[pid]) == JSON.stringify(blank()):
+			gone = pid
+			break
+	_tokens.erase(gone)
+	_wallets.erase(gone)
 
 func _own() -> Dictionary:
 	var p := Profile.get_data()
@@ -152,8 +164,10 @@ func net_request(peer: int, method: String, args: Array) -> void:
 		main.net.event("Economy", "snacked", [why], peer)
 	elif method == "game" and args.size() == 2 and args[0] is String and args[1] is int:
 		# mini-game payout: capped and rate limited, the score itself is not trusted further
-		if _clock - _paid.get(peer, -GAME_COOLDOWN) < GAME_COOLDOWN or not main.near_game(peer, args[0]): return
-		_paid[peer] = _clock
+		if args[0] not in ["catch", "bowl"] or not main.near_game(peer, args[0]): return
+		var who: String = "" if peer == 1 else str(main.net.players.get(peer, {}).get("pid", ""))
+		if _clock - _paid.get(who, -GAME_COOLDOWN) < GAME_COOLDOWN: return
+		_paid[who] = _clock
 		var pay := clampi(args[1], 0, GAME_REWARD_MAX)
 		reward(peer, pay)
 		main.net.event("Economy", "paid", [pay], peer)

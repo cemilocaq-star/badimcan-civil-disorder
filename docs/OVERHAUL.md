@@ -36,11 +36,23 @@ Output and Debugger errors, Godot version and graphics card.
 Dependencies to respect: `main.gd` creates every system by hand and the order matters; network code finds
 nodes by name under `/root/Main`; `world/surface.gd` feeds both the ground shader and footsteps.
 
-## Stage 1: city (in progress)
+## Done since (31 Dec 2026 to 2 Jan 2027)
 
-Done: drainpipes, air conditioners and rear doors with a lamp on brick, flats, long apartment blocks,
-old-town and detached houses (`world/buildings.gd`, `wall_details`). Compared from the same three camera
-positions: 1 to 4% more primitives, 2 or 3 more draw calls.
+* City: street furniture, signs, markets, night market, parks, industry yards, old-town and waterfront
+  details (`world/streets.gd`); wall details on several building families.
+* Fifteen interiors, food, weapon shop, two game modes, mini-games, golden dolmas, character page.
+* Townsfolk go into shops and restaurants and ride the bus.
+* Footsteps and district ambience; English for the menus and prompts.
+* Multiplayer session test for 4 to 16 players.
+* About a third less memory after the city is built (measured headless; may or may not matter on the phone).
+* An independent review on 2 Jan found money, identity, sitting, path and packet-size faults; they are
+  fixed and covered by `tests/test_rules.gd` and `tools/net_test.py` where a test can reach them.
 
-Open: district identity at street level, road furniture and drainage, facade variety for towers and
-offices, more interiors. Stage 0 stays open until the phone and PC results are in.
+## Open
+
+* Stage 0: both startup failures, until the phone and PC reports arrive.
+* The relay takes a player's id on trust, so somebody who knows an id could receive that player's
+  invites. It needs signed identities.
+* Townsfolk and player models have no skeleton; one car model and a bus; lifts are decoration;
+  interiors are ground floor only.
+* Frame rate, touch layout and sound have not been judged on a real device.

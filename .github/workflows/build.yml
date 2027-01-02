@@ -62,6 +62,9 @@ jobs:
           "$RUNNER_TEMP/godot" --headless --import
           "$RUNNER_TEMP/godot" --headless -s tests/test_weapons.gd
           timeout 300 "$RUNNER_TEMP/godot" --headless -s tests/test_english.gd
+          timeout 600 "$RUNNER_TEMP/godot" --headless --fixed-fps 60 -s tests/test_rules.gd
+          # a host and three clients on the runner
+          GODOT="$RUNNER_TEMP/godot" timeout 900 python3 tools/net_test.py 4 lan
           # start the real game and fail on any script error
           timeout 300 "$RUNNER_TEMP/godot" --headless --quit-after 600 > build/start.log 2>&1
           cat build/start.log

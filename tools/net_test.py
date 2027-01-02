@@ -51,14 +51,18 @@ def main():
         if relay:
             relay.terminate()
     problems = []
+    oversize = 0
     for i in range(n):
         for line in open(os.path.join(work, "p%d.log" % i), errors="replace"):
             if line.startswith(("FAIL", "-- ", "HOST RESULT", "ping ms")):
                 print(line.rstrip())
+            oversize += "above the MTU" in line
             if line.startswith(("SCRIPT ERROR", "USER SCRIPT ERROR")) or "Parse Error" in line:
                 problems.append("p%d: %s" % (i, line.strip()))
     for line in sorted(set(problems))[:12]:
         print(line)
+    if oversize:
+        print("packets larger than the network MTU: %d warnings" % oversize)
     codes = [p.returncode for p in players]
     ok = all(c == 0 for c in codes) and not problems
     print("%d players over %s: %s in %d s (exit codes %s, logs in %s)" %

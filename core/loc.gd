@@ -29,7 +29,7 @@ const EN := {
 	"Tez qoşul": "Quick join", "Otaq axtarılır…": "Looking for a room…", "Ad": "Name", "Açıq": "Public",
 	"Gizli (yalnız kodla)": "Private (code only)", "Bağlantı": "Connection", "Başlanğıc yeri": "Starting place",
 	"Görünüş": "Visibility", "Otağın adı": "Room name", "otaq": "room", "Oyun rejimi": "Game mode",
-	"Oyunçu sayı": "Players", "Oyunçular": "Players", "Sınaqdan keçirilən say yekun hesabatda yazılıb; 12 və 16 nəfərlik otaqlar zəif telefonda ağır ola bilər.": "The final report says which sizes were tested; 12 and 16 player rooms can be heavy on a weak phone.",
+	"Oyunçu sayı": "Players", "Oyunçular": "Players", "12 və 16 nəfərlik otaqlar zəif telefonda ağır ola bilər.": "12 and 16 player rooms can be heavy on a weak phone.",
 	"Yarat": "Create", "Yerli şəbəkə (LAN)": "Local network (LAN)", "İnternet (kod ilə)": "Internet (with a code)",
 	"İstəyə görə": "Optional", "Dostunuzun verdiyi 5 simvollu otaq kodunu yazın.": "Enter the 5-character room code from your friend.",
 	"LAN otaqları Server siyahısında görünür.": "LAN rooms appear in the Server browser.", "Otaq kodu": "Room code",

@@ -1,6 +1,7 @@
 config_version=5
 
 [application]
+config/quit_on_go_back=false
 config/name="Badimcan Civil Disorder"
 run/main_scene="res://boot.tscn"
 config/features=PackedStringArray("4.4")

@@ -10,6 +10,8 @@ extends Node
 signal changed            # roster, room or status changed: menus redraw
 signal notice(text: String)
 
+const Veg = preload("res://characters/veg.gd")
+const PLAYERS_PER_PACKET := 5
 const A = preload("res://assets.gd")
 const Profile = preload("res://core/profile.gd")
 const Loc = preload("res://core/loc.gd")
@@ -242,8 +244,8 @@ func look_request(character: int, colors: Dictionary) -> void:
 
 func _set_look(id: int, character: int, colors: Dictionary) -> void:
 	if not players.has(id): return
-	players[id].character = maxi(character, 0)
-	players[id].colors = {"skin": str(colors.get("skin", "")).substr(0, 8)}
+	players[id].character = clampi(character, 0, Veg.count())
+	players[id].colors = Profile.clean_colors(colors)
 	if avatars.has(id): main.dress_player(avatars[id], players[id])
 	_send_roster()
 
@@ -251,7 +253,7 @@ func _set_look(id: int, character: int, colors: Dictionary) -> void:
 
 func leave(silent := false) -> void:
 	var was := in_session() or status != ""
-	if not client: get_tree().call_group("match", "stop_match")
+	get_tree().call_group("match", "abandon")
 	lan.announce(false)
 	relay.leave_room()
 	if multiplayer.multiplayer_peer and not multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
@@ -327,6 +329,10 @@ func challenge(server_id: String) -> void:
 func hello(info: Dictionary) -> void:
 	var id := multiplayer.get_remote_sender_id()
 	if not hosting or not _pending.has(id): return
+	# nothing is used, and the peer stays on the clock, unless every field has the right type
+	for key in ["pid", "name", "token", "password", "version"]:
+		if not info.get(key, "") is String or str(info.get(key, "")).length() > 200: return
+	if not info.get("character", 0) is int: return
 	var reason := ""
 	var pid := clean_name(str(info.get("pid", "")), 32)
 	if str(info.get("version", "")) != VERSION: reason = "Oyun versiyası uyğun deyil"
@@ -340,9 +346,8 @@ func hello(info: Dictionary) -> void:
 		_drop_later(id)
 		return
 	_pending.erase(id)
-	var colors = info.get("colors", {})
-	players[id] = {"pid": pid, "name": clean_name(str(info.get("name", "?"))), "character": int(info.get("character", 0)),
-		"colors": colors if colors is Dictionary else {}, "ping": 0}
+	players[id] = {"pid": pid, "name": clean_name(str(info.get("name", "?"))), "character": clampi(info.get("character", 0), 0, Veg.count()),
+		"colors": Profile.clean_colors(info.get("colors")), "ping": 0}
 	var a := _add_avatar(id)
 	if _kept.has(pid) and _clock - _kept[pid].time < KEEP_SECONDS:
 		a.position = _kept[pid].pos
@@ -529,7 +534,23 @@ func tick(dir: Vector3, dt: float) -> void:
 		for node in systems:
 			var d = node.net_delta(id, avatars[id].position)
 			if d != null: extra[str(node.name)] = d
-		state.rpc_id(id, _clock, list, inputs.get(id, [Vector3.ZERO, false, 0])[2], extra)
+		# several small packets: one lost fragment would throw away a single big one
+		var ack: int = inputs.get(id, [Vector3.ZERO, false, 0])[2]
+		var ids: Array = list.keys()
+		for from in range(0, ids.size(), PLAYERS_PER_PACKET):
+			var part := {}
+			for who in ids.slice(from, from + PLAYERS_PER_PACKET): part[who] = list[who]
+			state.rpc_id(id, _clock, part, ack, {})
+		for system in extra:
+			var d = extra[system]
+			if d is Dictionary and d.size() > 16:    # moved objects, a packetful at a time
+				var keys: Array = d.keys()
+				for from in range(0, keys.size(), 16):
+					var some := {}
+					for k in keys.slice(from, from + 16): some[k] = d[k]
+					state.rpc_id(id, _clock, {}, ack, {system: some})
+			else:
+				state.rpc_id(id, _clock, {}, ack, {system: d})
 
 func _pack(p) -> Array:
 	var h: Node3D = main.weapons.holder(p)

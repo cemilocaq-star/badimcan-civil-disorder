@@ -94,7 +94,7 @@ func grab() -> void:
 		return
 	if not held:
 		for p in get_tree().get_nodes_in_group("player"):
-			if p != self and p.carrier == null and p.rag == null and p.position.distance_to(position) < 2.5:
+			if p != self and p.carrier == null and p.rag == null and p.pose == 0 and p.position.distance_to(position) < 2.5:
 				friend = p
 				p.carrier = self
 				p.get_child(0).disabled = true

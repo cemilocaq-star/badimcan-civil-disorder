@@ -223,7 +223,8 @@ func _draw_graph() -> void:
 	graph.draw_line(Vector2(0, graph.size.y * (1.0 - 16.7 / 50.0)), Vector2(graph.size.x, graph.size.y * (1.0 - 16.7 / 50.0)), Color(1, 1, 1, 0.35))
 
 func set_prompt(text: String) -> void:
-	prompt_box.visible = text != "" and not main.touch_controls()
+	prompt_box.visible = text != ""
+	prompt_key.visible = not main.touch_controls()
 	if prompt_box.visible:
 		prompt_text.text = text
 		prompt_key.text = Controls.key_name("interact")

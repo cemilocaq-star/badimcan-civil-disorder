@@ -74,8 +74,11 @@ func shop_spot(i: int) -> Vector3:
 func tea_spot(i: int) -> Vector3:
 	return I.transform_of(I.entry("teahouse")) * Vector3(-4.0 + (i % 5) * 2.0, 0.2, 7.0 + (i / 5) * 1.3)
 
-func seats() -> int:
-	return I.layout(I.entry("teahouse")).seats.size()
+# chairs no townsperson ever uses: theirs are rightly refused while they sit there
+func open_chairs() -> Array:
+	var chairs: Array = I.plan("teahouse").seats
+	return range(chairs.size()).filter(func(k): return not m.people.errands.any(func(e):
+		return e.legs.any(func(leg): return leg[5] == m.people.SIT and leg[2].distance_to(chairs[k].pos) < 0.8)))
 
 # ------------------------------------------------------------------ host
 
@@ -172,13 +175,16 @@ func host() -> void:
 
 	# --- sitting down
 	var chairs: Array = I.plan("teahouse").seats
+	var free := open_chairs()
+	write("chairs", JSON.stringify(free))
 	for i in ids:
-		if i - 1 < chairs.size(): place(i, chairs[i - 1].exit + Vector3(0, 0.1, 0))
+		if i - 1 < free.size(): place(i, chairs[free[i - 1]].exit + Vector3(0, 0.1, 0))
 	await pause(2.0)
 	phase("sit")
 	got = await answers()
 	var sitting := ids.keys().filter(func(i): return avatar(i).pose == 1).size()
-	check(sitting == mini(ids.size(), chairs.size()), "%d seated on the host, expected %d" % [sitting, mini(ids.size(), chairs.size())])
+	check(sitting == mini(ids.size(), free.size()), "%d seated on the host, expected %d" % [sitting, mini(ids.size(), free.size())])
+	for i in ids: check(int(m.economy.wallet(ids[i]).money) == 340, "client %d was paid for a game next to a chair" % i)
 	phase("stand")
 	await answers()
 	await pause(1.0)
@@ -205,6 +211,28 @@ func host() -> void:
 	for k in order.size(): m.rounds.knocked(ids[order[k]], avatar(order[(k + 1) % order.size()]))
 	phase("brawl")
 	await answers()
+	# --- a real shot: client 1 fires at client 2 across the square
+	if ids.size() >= 2:
+		m.net.start_match()
+		await pause(1.0)
+		place(1, Vector3(-20.0, 0.3, 24.0))
+		place(2, Vector3(-14.0, 0.3, 24.0))
+		await pause(2.5)
+		phase("shoot")
+		await answers()
+		check(await until(func(): return int(m.rounds.scores.get(ids[1], 0)) == 3, 10.0),
+			"the shot did not score: %s" % [m.rounds.scores.get(ids[1])])
+	var victim: Node = null
+	var index := -1
+	for i in m.people.npcs.size():
+		for c in m.people.npcs[i].node.get_children():
+			if victim == null and c is CharacterBody3D and not m.people.npcs[i].seated:
+				victim = c
+				index = i
+	check(m.people.knock(victim), "could not knock a townsperson over")
+	write("fallen", str(index))
+	phase("knock")
+	await answers()
 	m.net.set_mode(0)
 	await pause(1.0)
 	phase("free")
@@ -215,6 +243,9 @@ func host() -> void:
 	await answers()
 
 	# --- leaving and coming back
+	m.net.set_mode(1)
+	m.net.start_match()
+	await pause(1.0)
 	var was := avatar(1).position
 	phase("rejoin")
 	await answers(90.0)
@@ -296,12 +327,16 @@ func client() -> void:
 	answer("snack", ok and m.player.boost_time > 0.0, "%s, money %d, boost %.1f" % [said[0], int(m.economy.mine.money), m.player.boost_time])
 
 	await wait_phase("sit")
-	if idx - 1 < seats():
-		m.net.request("Interiors", "sit", ["teahouse", idx - 1])
+	var free: Array = JSON.parse_string(read("chairs"))
+	if idx - 1 < free.size():
+		var seat := int(free[idx - 1])
+		m.net.request("Interiors", "sit", ["teahouse", seat])
 		ok = await until(func(): return m.player.pose == 1, 15.0)
 		await pause(1.5)
-		var chair: Vector3 = I.plan("teahouse").seats[idx - 1].pos
+		var chair: Vector3 = I.plan("teahouse").seats[seat].pos
 		var off := Vector2(m.player.position.x - chair.x, m.player.position.z - chair.z).length()
+		m.net.request("Economy", "game", ["", 40])
+		await pause(1.0)
 		answer("sit", ok and m.player.pose == 1 and off < 0.5, "pose %d, %.2f m from the chair" % [m.player.pose, off])
 	else: answer("sit", true)
 
@@ -322,6 +357,24 @@ func client() -> void:
 	ok = await until(func(): return m.rounds.mode == 2 and int(m.rounds.scores.get(m.net.my_id(), 0)) == 3)
 	answer("brawl", ok, "mode %d, score %s" % [m.rounds.mode, m.rounds.scores.get(m.net.my_id())])
 
+	if n > 2:
+		await wait_phase("shoot")
+		if idx == 1:
+			m.weapons.equip(0, 0)
+			await pause(1.0)
+			var target = m.net.avatars.values().filter(func(a): return a.position.distance_to(Vector3(-14, 0.3, 24)) < 2.0)
+			if not target.is_empty():
+				var from: Vector3 = m.player.position + Vector3.UP * 1.5
+				var aim: Vector3 = (target[0].position + Vector3.UP - from).normalized()
+				m.weapons.request_fire.rpc_id(1, aim)
+			answer("shoot", not target.is_empty(), "cannot see the target")
+		else: answer("shoot", true)
+
+	await wait_phase("knock")
+	var fallen := int(read("fallen"))
+	ok = await until(func(): return m.people.npcs[fallen].down > 0.0, 5.0)
+	answer("knock", ok, "the townsperson is still standing here")
+
 	await wait_phase("free")
 	ok = await until(func(): return m.rounds.mode == 0)
 	answer("free", ok, "mode %d" % m.rounds.mode)
@@ -334,11 +387,13 @@ func client() -> void:
 	await wait_phase("rejoin")
 	if idx == 1:
 		m.net.leave(true)
+		var dropped: bool = m.rounds.mode == 0 and m.rounds.items.is_empty()
 		await pause(2.0)
 		join()
 		ok = await until(connected, 60.0)
 		if ok: ok = await until(func(): return "slipper" in m.economy.mine.weapons and int(m.economy.mine.money) >= 340, 15.0)
-		answer("rejoin", ok, "status %s, weapons %s" % [m.net.status, m.economy.mine.weapons])
+		var late := await until(func(): return m.rounds.mode == 1 and m.rounds.items.size() == m.rounds.DOLMAS, 15.0)
+		answer("rejoin", ok and dropped and late, "status %s, weapons %s, round dropped on leaving %s, round seen on return %s" % [m.net.status, m.economy.mine.weapons, dropped, late])
 	else:
 		answer("rejoin", true)
 

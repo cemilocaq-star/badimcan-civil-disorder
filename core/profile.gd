@@ -4,6 +4,12 @@ extends RefCounted
 # servers receive sha256(secret + server id), so one server cannot replay your identity on another.
 static var path := "user://profile.json"
 static var data := {}
+const SKIN_COLORS := ["", "7b2ff7", "d8341f", "2f9e3a", "ee7b16", "1c9ed6", "e63b7a", "f4dc2a"]
+
+# only the colours the character page offers; anything else is the plain one
+static func clean_colors(colors) -> Dictionary:
+	var skin = colors.get("skin", "") if colors is Dictionary else ""
+	return {"skin": skin} if skin is String and skin != "" and skin in SKIN_COLORS else {}
 
 static func _random_hex(bytes: int) -> String:
 	return Crypto.new().generate_random_bytes(bytes).hex_encode()

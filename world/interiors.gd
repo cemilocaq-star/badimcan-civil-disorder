@@ -207,7 +207,7 @@ static func plan(id: String) -> Dictionary:
 # golden dolmas hidden around the rooms: id -> world position
 static func collectibles() -> Dictionary:
 	var at := {"market": Vector3(7.6, 0, -5.0), "bowling": Vector3(9.8, 0, -11.0), "mall": Vector3(-27.0, 0, -12.5),
-		"police": Vector3(6.6, 0, -4.6), "garage": Vector3(-7.4, 0, -5.0), "office": Vector3(6.8, 0, -4.8),
+		"police": Vector3(2.2, 0, -5.0), "garage": Vector3(-7.4, 0, -5.0), "office": Vector3(6.8, 0, -4.8),
 		"hotel": Vector3(8.6, 0, -5.0), "house": Vector3(4.4, 0, -3.6), "flat": Vector3(5.4, 0, -4.0),
 		"ruin": Vector3(-4.6, 0, -2.8), "teahouse": Vector3(-5.8, 0, -4.4), "arcade": Vector3(9.6, 0, -6.6)}
 	var out := {}
@@ -823,7 +823,7 @@ func _seat_free(at: Vector3) -> bool:
 func game_distance(kind: String, from: Vector3) -> float:
 	var best := INF
 	for c in get_children():
-		if c is Spot and c.get_meta("game", "") == kind:
+		if c is Spot and c.has_meta("game") and c.get_meta("game") == kind:
 			best = minf(best, from.distance_to(c.position))
 	return best
 
@@ -910,7 +910,8 @@ func net_request(peer: int, method: String, args: Array) -> void:
 		var xf := transform_of(e)
 		var at: Vector3 = xf * seats[args[1]].pos
 		var flat := Vector2(body.position.x - at.x, body.position.z - at.z)
-		if flat.length() > 3.0 or body.pose != 0: return
+		if flat.length() > 3.0 or body.pose != 0 or body.rag or body.carrier or body.ride: return
+		if main.people and main.people.sitting_at(at): return
 		for p: Node3D in get_tree().get_nodes_in_group("player"):
 			# only somebody already sitting there has the chair; people walking past do not
 			# (the chair they chose, not where their body is yet)

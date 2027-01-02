@@ -219,11 +219,11 @@ func impact(c, s: Dictionary) -> void:
 	if c is RigidBody3D:
 		c.apply_central_impulse(push * minf(c.mass, 3.0))
 		return
-	if c.is_in_group("player"): c.ragdoll(push)
-	elif c is CharacterBody3D:
-		c.set_meta("stun", 1.5)
-		c.velocity = push
-	else: return
+	if c.is_in_group("player"):
+		var lying: bool = c.rag != null
+		c.ragdoll(push)
+		if lying: return      # hitting somebody who is already down earns nothing
+	elif not (c is CharacterBody3D and c.has_meta("npc") and main.people and main.people.knock(c)): return
 	main.rounds.knocked(s.owner, c)
 	scored(s.owner)
 
